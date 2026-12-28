@@ -81,6 +81,7 @@
                         Timeline Kerja & Agenda <span class="text-teal-400">2027</span>
                     </h1>
                     <p id="sync-status-text" class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">Mode Lokal (Belum terhubung Google Sheets)</p>
+                    <p id="cloud-progress-text" class="text-[10px] text-cyan-300 hidden"></p>
                 </div>
             </div>
 
@@ -684,7 +685,7 @@ function doPost(e) {
         const STORAGE_KEY = 'timeline_agenda_2027_permanent_v1';
         const GAS_URL_KEY = 'timeline_agenda_2027_gas_url';
         // Tempelkan URL Web App Google Apps Script Anda di bawah ini agar semua HP otomatis terhubung:
-        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxPzatpytsxyURjDWJj2TupxaptXZRU8qJCWeIV8i8loQhoPEW7fa7Ct0YdFw58dDqV/exec';
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzif8UCTvz9eo-YDCW2qkCnZTe8XU4yj9CnQOEh2QQQ4ZYU_eliq6AoVkz84MPChTFw/exec';
         const ADMIN_PIN_KEY = 'timeline_agenda_2027_admin_pin';
         const DEFAULT_PIN = '2027';
 
@@ -748,6 +749,9 @@ function doPost(e) {
         let events = [];
         let isAdmin = false;
         let isSyncingFromGAS = false;
+        let isPushingToGAS = false;
+        let pendingCloudActions = [];
+        const CLOUD_QUEUE_KEY = 'timeline_agenda_2027_cloud_queue_v1';
 
         function mergePermanentEvents(list) {
             const safeList = Array.isArray(list) ? list : [];
@@ -773,6 +777,7 @@ function doPost(e) {
 
         // --- Initialization ---
         document.addEventListener('DOMContentLoaded', () => {
+            loadCloudQueue();
             loadData();
             updateRoleUI();
             updateSyncBanner();
@@ -781,81 +786,149 @@ function doPost(e) {
 
             const activeGasUrl = getActiveGasUrl();
             if (activeGasUrl) {
-                syncFromGAS(true);
+                flushCloudQueue(true).then(() => syncFromGAS(true));
                 // Auto-refresh tiap 25 detik agar HP Admin cepat melihat pengajuan baru
-                setInterval(() => syncFromGAS(true), 25000);
+                setInterval(() => {
+                    flushCloudQueue(true);
+                    syncFromGAS(true);
+                }, 25000);
             }
         });
 
+        // --- Cloud Queue & Storage Helpers ---
         function getActiveGasUrl() {
-            const raw = (localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL || '').trim();
-            if (!raw) return '';
-            return raw;
+            const saved = (localStorage.getItem(GAS_URL_KEY) || '').trim();
+            return saved || DEFAULT_GAS_URL.trim();
         }
 
         function isValidGasExecUrl(url) {
-            return /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec(\?.*)?$/i.test(url);
+            return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/i.test(String(url || '').trim());
         }
 
-        function updateSyncBanner() {
-            const gasUrl = getActiveGasUrl();
-            const banner = document.getElementById('cloud-warning-banner');
-            const syncBtn = document.getElementById('btn-sync-now');
-            const statusText = document.getElementById('sync-status-text');
+        function loadCloudQueue() {
+            try {
+                const raw = localStorage.getItem(CLOUD_QUEUE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                pendingCloudActions = Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                pendingCloudActions = [];
+            }
+            updateCloudProgressUI();
+        }
 
-            if (gasUrl) {
-                banner.classList.add('hidden');
-                syncBtn.classList.remove('hidden');
-                statusText.textContent = 'Terhubung Google Sheets (Sinkron Lintas HP)';
+        function saveCloudQueue() {
+            try {
+                localStorage.setItem(CLOUD_QUEUE_KEY, JSON.stringify(pendingCloudActions));
+            } catch (_) {}
+            updateCloudProgressUI();
+        }
+
+        function updateCloudProgressUI(customText = null) {
+            const el = document.getElementById('cloud-progress-text');
+            if (!el) return;
+            if (customText) {
+                el.textContent = customText;
+                el.classList.remove('hidden');
+                return;
+            }
+            if (isPushingToGAS) {
+                el.textContent = '⏳ Menyimpan ke Google Sheets...';
+                el.classList.remove('hidden');
+            } else if (pendingCloudActions.length > 0) {
+                el.textContent = `⚠️ ${pendingCloudActions.length} perubahan menunggu kirim ke Sheets`;
+                el.classList.remove('hidden');
             } else {
-                banner.classList.remove('hidden');
-                syncBtn.classList.add('hidden');
-                statusText.textContent = 'Mode Lokal (Belum terhubung Google Sheets)';
+                el.textContent = '';
+                el.classList.add('hidden');
+            }
+        }
+
+        function enqueueCloudAction(actionObj) {
+            if (!actionObj || !actionObj.action) return;
+            if (actionObj.action === 'sync') {
+                pendingCloudActions = pendingCloudActions.filter(a => a.action !== 'sync');
+            }
+            pendingCloudActions.push({ ...actionObj, queuedAt: Date.now() });
+            saveCloudQueue();
+            flushCloudQueue(true);
+        }
+
+        async function flushCloudQueue(isSilent = false) {
+            const url = getActiveGasUrl();
+            if (!url || !isValidGasExecUrl(url)) return;
+            if (isPushingToGAS || pendingCloudActions.length === 0) return;
+
+            isPushingToGAS = true;
+            updateCloudProgressUI('⏳ Mengirim perubahan ke Google Sheets...');
+
+            try {
+                while (pendingCloudActions.length > 0) {
+                    const current = pendingCloudActions[0];
+                    await fetch(url, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(current)
+                    });
+                    pendingCloudActions.shift();
+                    saveCloudQueue();
+                }
+                updateCloudProgressUI('✅ Tersimpan ke Google Sheets');
+                setTimeout(() => updateCloudProgressUI(), 2500);
+                if (!isSilent) showToast('Perubahan berhasil dikirim ke Google Sheets!', 'success');
+            } catch (_) {
+                updateCloudProgressUI(`⚠️ Gagal kirim (${pendingCloudActions.length} antrean), akan dicoba lagi`);
+                if (!isSilent) showToast('Gagal mengirim ke Google Sheets, tersimpan di antrean.', 'error');
+            } finally {
+                isPushingToGAS = false;
+                updateCloudProgressUI();
             }
         }
 
         function loadData() {
             try {
-                const stored = localStorage.getItem(STORAGE_KEY);
-                if (stored) {
-                    events = mergePermanentEvents(JSON.parse(stored));
-                } else {
-                    events = mergePermanentEvents([]);
-                    saveLocalOnly();
-                }
-            } catch (e) {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                events = mergePermanentEvents(parsed);
+            } catch (_) {
                 events = mergePermanentEvents([]);
             }
-
-            const savedGasUrl = getActiveGasUrl();
-            if (savedGasUrl) {
-                document.getElementById('gas-url-input').value = savedGasUrl;
-            }
+            saveLocalOnly();
         }
 
         function saveLocalOnly() {
-            events = mergePermanentEvents(events);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+            } catch (_) {}
         }
 
-        function saveData(autoSyncCloud = true) {
+        function saveData(shouldSyncCloud = false) {
             saveLocalOnly();
-            if (autoSyncCloud && getActiveGasUrl()) {
-                pushToGAS(true);
+            if (shouldSyncCloud && getActiveGasUrl()) {
+                enqueueCloudAction({ action: 'sync', events });
             }
         }
 
-        function resetSampleData() {
-            if (!isAdmin) return showToast('Hanya Admin yang dapat mengosongkan data.', 'error');
-            events = mergePermanentEvents([]);
-            saveData(true);
-            renderAll();
-            showToast('Agenda dikosongkan; Hari Libur Nasional tetap dipertahankan.', 'info');
+        function updateSyncBanner() {
+            const url = getActiveGasUrl();
+            const statusText = document.getElementById('sync-status-text');
+            const banner = document.getElementById('cloud-warning-banner');
+            const syncBtn = document.getElementById('btn-sync-now');
+
+            if (url && isValidGasExecUrl(url)) {
+                if (statusText) statusText.textContent = 'Terhubung ke Google Sheets (Sinkronisasi Aktif)';
+                if (banner) banner.classList.add('hidden');
+                if (syncBtn) syncBtn.classList.remove('hidden');
+            } else {
+                if (statusText) statusText.textContent = 'Mode Lokal (Belum terhubung Google Sheets)';
+                if (banner) banner.classList.remove('hidden');
+                if (syncBtn) syncBtn.classList.add('hidden');
+            }
         }
 
         // --- Role & Approval Helpers ---
         function getApprovedEvents() {
-            return events.filter(ev => !ev.status || ev.status === 'approved');
+            return events.filter(ev => (ev.status || 'approved') === 'approved');
         }
 
         function getPendingEvents() {
@@ -863,69 +936,70 @@ function doPost(e) {
         }
 
         function getCalendarEvents() {
-            if (!isAdmin) return events.filter(ev => ev.status !== 'rejected');
-            const mode = document.getElementById('calendar-status-filter')?.value || 'approved';
+            const filterEl = document.getElementById('calendar-status-filter');
+            const mode = isAdmin && filterEl ? filterEl.value : 'all_visible';
+            if (!isAdmin) {
+                return events.filter(ev => ev.status !== 'rejected');
+            }
             if (mode === 'pending') return getPendingEvents();
             if (mode === 'all') return events.filter(ev => ev.status !== 'rejected');
             return getApprovedEvents();
         }
 
         function updateRoleUI() {
-            const adminLabel = document.getElementById('admin-btn-label');
-            const adminBtn = document.getElementById('btn-admin-toggle');
+            const btnLabel = document.getElementById('admin-btn-label');
             const approvalBtn = document.getElementById('btn-approval-inbox');
+            const pendingBadge = document.getElementById('pending-badge');
             const scriptBtn = document.getElementById('btn-script-config');
             const resetBtn = document.getElementById('btn-reset-all');
-            const addLabel = document.getElementById('add-btn-label');
-            const calStatusFilter = document.getElementById('calendar-status-filter');
+            const addBtnLabel = document.getElementById('add-btn-label');
+            const statusFilter = document.getElementById('calendar-status-filter');
+
             const pendingCount = getPendingEvents().length;
-            const pendingBadge = document.getElementById('pending-badge');
+
+            if (btnLabel) btnLabel.textContent = isAdmin ? 'Mode Admin' : 'Mode Staff';
+            if (addBtnLabel) addBtnLabel.innerHTML = isAdmin ? 'Tambah <span class="hidden sm:inline">Kegiatan</span>' : 'Ajukan <span class="hidden sm:inline">Kegiatan</span>';
 
             if (isAdmin) {
-                adminLabel.textContent = 'Mode Admin';
-                adminBtn.className = 'inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-medium transition active:scale-95';
-                approvalBtn.classList.remove('hidden');
-                approvalBtn.classList.add('inline-flex');
-                scriptBtn.classList.remove('hidden');
-                scriptBtn.classList.add('inline-flex');
-                resetBtn.classList.remove('hidden');
-                if (calStatusFilter) calStatusFilter.classList.remove('hidden');
-                addLabel.innerHTML = `Tambah <span class="hidden sm:inline">Kegiatan</span>`;
+                approvalBtn?.classList.remove('hidden');
+                approvalBtn?.classList.add('inline-flex');
+                scriptBtn?.classList.remove('hidden');
+                scriptBtn?.classList.add('inline-flex');
+                resetBtn?.classList.remove('hidden');
+                statusFilter?.classList.remove('hidden');
             } else {
-                adminLabel.textContent = 'Mode Staff';
-                adminBtn.className = 'inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-300 text-xs sm:text-sm font-medium transition active:scale-95';
-                approvalBtn.classList.add('hidden');
-                approvalBtn.classList.remove('inline-flex');
-                scriptBtn.classList.add('hidden');
-                scriptBtn.classList.remove('inline-flex');
-                resetBtn.classList.add('hidden');
-                if (calStatusFilter) {
-                    calStatusFilter.value = 'approved';
-                    calStatusFilter.classList.add('hidden');
-                }
-                addLabel.innerHTML = `Ajukan <span class="hidden sm:inline">Kegiatan</span>`;
+                approvalBtn?.classList.add('hidden');
+                approvalBtn?.classList.remove('inline-flex');
+                scriptBtn?.classList.add('hidden');
+                scriptBtn?.classList.remove('inline-flex');
+                resetBtn?.classList.add('hidden');
+                statusFilter?.classList.add('hidden');
             }
 
-            if (pendingCount > 0) {
-                pendingBadge.textContent = pendingCount;
-                pendingBadge.classList.remove('hidden');
-            } else {
-                pendingBadge.classList.add('hidden');
+            if (pendingBadge) {
+                if (pendingCount > 0) {
+                    pendingBadge.textContent = String(pendingCount);
+                    pendingBadge.classList.remove('hidden');
+                } else {
+                    pendingBadge.classList.add('hidden');
+                }
             }
         }
 
         function openAdminAuthModal() {
+            const modal = document.getElementById('admin-auth-modal');
             const loginView = document.getElementById('admin-login-view');
             const loggedView = document.getElementById('admin-logged-view');
+            const pinInput = document.getElementById('admin-pin-input');
+
             if (isAdmin) {
                 loginView.classList.add('hidden');
                 loggedView.classList.remove('hidden');
             } else {
                 loginView.classList.remove('hidden');
                 loggedView.classList.add('hidden');
-                document.getElementById('admin-pin-input').value = '';
+                if (pinInput) pinInput.value = '';
             }
-            const modal = document.getElementById('admin-auth-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             lucide.createIcons();
@@ -937,83 +1011,69 @@ function doPost(e) {
             modal.classList.remove('flex');
         }
 
-        async function loginAdmin(e) {
+        function loginAdmin(e) {
             e.preventDefault();
-            const inputPin = document.getElementById('admin-pin-input').value;
-            if (getActiveGasUrl()) {
-                await syncFromGAS(true);
-            }
-            const savedPin = localStorage.getItem(ADMIN_PIN_KEY) || DEFAULT_PIN;
-            if (inputPin === savedPin) {
+            const input = document.getElementById('admin-pin-input').value.trim();
+            const savedPin = (localStorage.getItem(ADMIN_PIN_KEY) || DEFAULT_PIN).trim();
+            if (input === savedPin) {
                 isAdmin = true;
                 closeAdminAuthModal();
-                updateRoleUI();
                 renderAll();
-                showToast('Berhasil masuk sebagai Admin! Data disinkronkan.', 'success');
+                showToast('Berhasil masuk Mode Admin!', 'success');
+                if (getActiveGasUrl()) {
+                    syncFromGAS(true);
+                }
             } else {
-                showToast('PIN Admin salah!', 'error');
+                showToast('PIN Admin salah.', 'error');
             }
         }
 
         function logoutAdmin() {
             isAdmin = false;
+            const filterEl = document.getElementById('calendar-status-filter');
+            if (filterEl) filterEl.value = 'approved';
             closeAdminAuthModal();
-            updateRoleUI();
             renderAll();
-            showToast('Anda keluar dari Mode Admin.', 'info');
+            showToast('Keluar dari Mode Admin.', 'info');
         }
 
-        async function changeAdminPin(e) {
+        function changeAdminPin(e) {
             e.preventDefault();
-            if (!isAdmin) return showToast('Hanya Admin yang dapat mengubah PIN.', 'error');
+            if (!isAdmin) return;
             const newPin = document.getElementById('new-pin-input').value.trim();
             if (newPin.length < 4) return showToast('PIN minimal 4 karakter.', 'error');
             localStorage.setItem(ADMIN_PIN_KEY, newPin);
+            pushPinToGAS(newPin);
             document.getElementById('new-pin-input').value = '';
-
-            if (getActiveGasUrl()) {
-                await pushPinToGAS(newPin);
-                showToast('PIN Admin diperbarui & disinkronkan ke semua perangkat!', 'success');
-            } else {
-                showToast('PIN tersimpan lokal saja (belum terhubung Google Sheets).', 'info');
-            }
+            showToast('PIN Admin diperbarui & disinkronkan!', 'success');
         }
 
         function openApprovalModal() {
             if (!isAdmin) return showToast('Hanya Admin yang dapat membuka persetujuan.', 'error');
             const body = document.getElementById('approval-list-body');
-            const pending = getPendingEvents().sort((a, b) => a.date.localeCompare(b.date));
+            const pending = getPendingEvents().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
             if (pending.length === 0) {
-                body.innerHTML = `
-                    <div class="py-10 text-center">
-                        <div class="w-12 h-12 rounded-xl bg-slate-800/80 text-emerald-400 flex items-center justify-center mx-auto mb-3">
-                            <i data-lucide="check-check" class="w-6 h-6"></i>
-                        </div>
-                        <p class="text-sm font-medium text-slate-200">Tidak ada pengajuan baru</p>
-                        <p class="text-xs text-slate-500 mt-1">Semua agenda sudah diproses.</p>
-                    </div>
-                `;
+                body.innerHTML = `<p class="text-sm text-slate-400 text-center py-8">Tidak ada pengajuan yang menunggu persetujuan.</p>`;
             } else {
                 body.innerHTML = pending.map(ev => {
                     const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
                     return `
-                        <div class="p-4 rounded-xl bg-slate-850 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div class="space-y-1 min-w-0">
+                        <div class="p-4 rounded-xl bg-slate-850 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="space-y-1">
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">Menunggu</span>
-                                    <span class="text-xs font-mono text-slate-400">${ev.date}${ev.time ? ' • ' + ev.time : ''}</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-medium border ${cfg.badgeClass}">${cfg.label}</span>
+                                    <span class="text-xs font-mono text-amber-300">${escapeHtml(ev.date || '-')} ${ev.time ? '• ' + escapeHtml(ev.time) : ''}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] border ${cfg.badgeClass}">${cfg.label}</span>
                                 </div>
-                                <h4 class="text-sm font-semibold text-white break-words">${escapeHtml(ev.title)}</h4>
+                                <div class="text-sm font-semibold text-white">${escapeHtml(ev.title)}</div>
                                 ${ev.note ? `<p class="text-xs text-slate-400">${escapeHtml(ev.note)}</p>` : ''}
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
-                                <button onclick="approveEvent('${ev.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">
-                                    <i data-lucide="check" class="w-3.5 h-3.5"></i> Setujui
+                                <button onclick="approveEvent('${ev.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">
+                                    Setujui
                                 </button>
-                                <button onclick="rejectEvent('${ev.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-semibold transition">
-                                    <i data-lucide="x" class="w-3.5 h-3.5"></i> Tolak
+                                <button onclick="rejectEvent('${ev.id}')" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-semibold transition">
+                                    Tolak
                                 </button>
                             </div>
                         </div>
@@ -1036,76 +1096,78 @@ function doPost(e) {
         function approveEvent(id) {
             if (!isAdmin) return;
             const idx = events.findIndex(e => e.id === id);
-            if (idx !== -1) {
-                events[idx].status = 'approved';
-                saveData(true);
-                renderAll();
-                openApprovalModal();
-                showToast('Agenda disetujui & disinkronkan ke kalender!', 'success');
-            }
+            if (idx === -1) return;
+            events[idx].status = 'approved';
+            saveData(true);
+            renderAll();
+            openApprovalModal();
+            showToast('Kegiatan disetujui & ditampilkan di kalender.', 'success');
         }
 
         function rejectEvent(id) {
             if (!isAdmin) return;
             const idx = events.findIndex(e => e.id === id);
-            if (idx !== -1) {
-                events[idx].status = 'rejected';
-                saveData(true);
-                renderAll();
-                openApprovalModal();
-                showToast('Agenda ditolak & disinkronkan.', 'info');
-            }
+            if (idx === -1) return;
+            events[idx].status = 'rejected';
+            saveData(true);
+            renderAll();
+            openApprovalModal();
+            showToast('Kegiatan ditolak.', 'info');
         }
 
-        // --- Rendering Functions ---
+        function resetSampleData() {
+            if (!isAdmin) return showToast('Hanya Admin yang dapat mengosongkan agenda.', 'error');
+            events = mergePermanentEvents([]);
+            saveData(true);
+            renderAll();
+            showToast('Agenda dikosongkan; Hari Libur Nasional tetap dipertahankan.', 'info');
+        }
+
+        // --- Navigation & Rendering ---
+        function selectMonth(idx) {
+            currentMonth = Math.max(0, Math.min(11, idx));
+            renderAll();
+        }
+
+        function navigateMonth(delta) {
+            currentMonth = (currentMonth + delta + 12) % 12;
+            renderAll();
+        }
+
         function renderAll() {
             updateRoleUI();
-            updateSyncBanner();
             renderMonthsList();
             renderCalendar();
             renderSummary();
             lucide.createIcons();
         }
 
-        function selectMonth(monthIndex) {
-            currentMonth = monthIndex;
-            renderAll();
-        }
-
-        function navigateMonth(delta) {
-            let next = currentMonth + delta;
-            if (next < 0) next = 11;
-            if (next > 11) next = 0;
-            selectMonth(next);
-        }
-
         function renderMonthsList() {
             const container = document.getElementById('months-list');
+            if (!container) return;
             container.innerHTML = '';
 
-            const approved = getApprovedEvents();
-            const yearCount = approved.filter(e => e.date && e.date.startsWith(`${YEAR}-`)).length;
-            document.getElementById('total-year-badge').textContent = `${yearCount} Total`;
+            const approvedEvents = getApprovedEvents();
+            const totalBadge = document.getElementById('total-year-badge');
+            if (totalBadge) totalBadge.textContent = `${approvedEvents.length} Total`;
 
             MONTH_NAMES.forEach((name, idx) => {
                 const prefix = `${YEAR}-${String(idx + 1).padStart(2, '0')}`;
-                const count = approved.filter(e => e.date && e.date.startsWith(prefix)).length;
+                const count = approvedEvents.filter(ev => ev.date && ev.date.startsWith(prefix)).length;
                 const isActive = idx === currentMonth;
 
                 const btn = document.createElement('button');
+                btn.type = 'button';
                 btn.onclick = () => selectMonth(idx);
-                btn.className = `w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition ${
+                btn.className = `w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition ${
                     isActive
-                        ? 'month-active text-white font-semibold'
-                        : 'bg-slate-850/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/70 hover:border-slate-700'
+                        ? 'month-active text-teal-300'
+                        : 'bg-slate-900/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/70 hover:text-white'
                 }`;
-
                 btn.innerHTML = `
-                    <span class="text-xs sm:text-sm truncate">${name}</span>
-                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                        isActive
-                            ? 'bg-teal-400/20 text-teal-300 border border-teal-400/30'
-                            : count > 0 ? 'bg-slate-800 text-slate-300' : 'bg-slate-800/40 text-slate-600'
+                    <span>${name}</span>
+                    <span class="text-[11px] px-2 py-0.5 rounded-full ${
+                        isActive ? 'bg-teal-500/20 text-teal-200' : 'bg-slate-800 text-slate-400'
                     }">${count}</span>
                 `;
                 container.appendChild(btn);
@@ -1502,6 +1564,9 @@ function doPost(e) {
             updateSyncBanner();
 
             try {
+                if (pendingCloudActions.length > 0) {
+                    await flushCloudQueue(true);
+                }
                 if (!isSilent) showToast('Mengambil data dari Google Sheets...', 'info');
                 const res = await fetch(url, { cache: 'no-store' });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1547,16 +1612,7 @@ function doPost(e) {
                 showToast('URL GAS harus berakhiran /exec', 'error');
                 return;
             }
-            try {
-                await fetch(url, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'setPin', pin: String(pin) })
-                });
-            } catch (err) {
-                showToast('Gagal sinkron PIN: ' + err.message, 'error');
-            }
+            enqueueCloudAction({ action: 'setPin', pin: String(pin) });
         }
 
         async function pushToGAS(isSilent = false) {
@@ -1571,18 +1627,9 @@ function doPost(e) {
             }
             localStorage.setItem(GAS_URL_KEY, url);
             updateSyncBanner();
-
-            try {
-                if (!isSilent) showToast('Mengirim data ke Google Sheets...', 'info');
-                await fetch(url, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'sync', events })
-                });
-                if (!isSilent) showToast('Permintaan kirim terkirim. Cek sheet Events2027 atau klik Tarik Data.', 'success');
-            } catch (err) {
-                if (!isSilent) showToast('Gagal mengirim data: ' + err.message, 'error');
+            enqueueCloudAction({ action: 'sync', events });
+            if (!isSilent) {
+                showToast('Data masuk antrean & sedang dikirim ke Google Sheets...', 'info');
             }
         }
 
@@ -1593,16 +1640,7 @@ function doPost(e) {
                 showToast('URL GAS belum valid (/exec), pengajuan hanya tersimpan lokal.', 'error');
                 return;
             }
-            try {
-                await fetch(url, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'submit', event: ev })
-                });
-            } catch (err) {
-                showToast('Gagal kirim pengajuan ke Sheets: ' + err.message, 'error');
-            }
+            enqueueCloudAction({ action: 'submit', event: ev });
         }
 
         // --- Utilities ---
