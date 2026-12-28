@@ -528,6 +528,9 @@
                             <label class="text-xs font-semibold text-slate-300">Kode Google Apps Script (Code.gs)</label>
                             <button onclick="copyTextFromId('gas-code-template', 'Kode Code.gs berhasil disalin!')" class="text-xs text-teal-400 hover:underline">Salin Code.gs</button>
                         </div>
+                        <p class="text-[11px] text-amber-300/90">
+                            Wajib: saat Deploy Web App, pilih <strong>Execute as: Me</strong> dan <strong>Who has access: Anyone</strong>. Jika mengubah <code class="font-mono">Code.gs</code>, buat <strong>New version</strong>.
+                        </p>
                         <textarea id="gas-code-template" readonly spellcheck="false" rows="10" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-slate-300 leading-relaxed">const SHEET_NAME = 'Events2027';
 const CONFIG_SHEET_NAME = 'Config';
 
@@ -588,49 +591,56 @@ function doGet() {
 }
 
 function doPost(e) {
-  const sheet = getSheet_();
-  const payload = JSON.parse(e.postData.contents || '{}');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheet = getSheet_();
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const payload = JSON.parse(raw);
 
-  // Update PIN Admin secara terpusat
-  if (payload && payload.action === 'setPin' && payload.pin) {
-    setAdminPin_(String(payload.pin));
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'setPin' })).setMimeType(ContentService.MimeType.JSON);
-  }
+    // Update PIN Admin secara terpusat
+    if (payload && payload.action === 'setPin' && payload.pin) {
+      setAdminPin_(String(payload.pin));
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'setPin' })).setMimeType(ContentService.MimeType.JSON);
+    }
 
-  // Mendukung mode { action: 'submit', event: {...} } agar pengajuan Staff tidak menimpa data Admin
-  if (payload && payload.action === 'submit' && payload.event) {
-    const ev = payload.event;
-    sheet.appendRow([
-      ev.id || '',
-      ev.date || '',
-      ev.time || '',
-      ev.title || '',
-      ev.category || 'kerja',
-      ev.note || '',
-      'pending',
-      ev.permanent ? 'true' : 'false'
-    ]);
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'submit' })).setMimeType(ContentService.MimeType.JSON);
-  }
+    // Mendukung mode { action: 'submit', event: {...} } agar pengajuan Staff tidak menimpa data Admin
+    if (payload && payload.action === 'submit' && payload.event) {
+      const ev = payload.event;
+      sheet.appendRow([
+        ev.id || '',
+        ev.date || '',
+        ev.time || '',
+        ev.title || '',
+        ev.category || 'kerja',
+        ev.note || '',
+        'pending',
+        ev.permanent ? 'true' : 'false'
+      ]);
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'submit' })).setMimeType(ContentService.MimeType.JSON);
+    }
 
-  // Mode sync penuh (Admin / replace)
-  const list = Array.isArray(payload) ? payload : (payload.events || []);
-  sheet.clearContents();
-  sheet.appendRow(['id', 'date', 'time', 'title', 'category', 'note', 'status', 'permanent']);
-  if (list.length > 0) {
-    const rows = list.map(ev => [
-      ev.id || '',
-      ev.date || '',
-      ev.time || '',
-      ev.title || '',
-      ev.category || 'kerja',
-      ev.note || '',
-      ev.status || 'approved',
-      ev.permanent ? 'true' : 'false'
-    ]);
-    sheet.getRange(2, 1, rows.length, 8).setValues(rows);
+    // Mode sync penuh (Admin / replace)
+    const list = Array.isArray(payload) ? payload : (payload.events || []);
+    sheet.clearContents();
+    sheet.appendRow(['id', 'date', 'time', 'title', 'category', 'note', 'status', 'permanent']);
+    if (list.length > 0) {
+      const rows = list.map(ev => [
+        ev.id || '',
+        ev.date || '',
+        ev.time || '',
+        ev.title || '',
+        ev.category || 'kerja',
+        ev.note || '',
+        ev.status || 'approved',
+        ev.permanent ? 'true' : 'false'
+      ]);
+      sheet.getRange(2, 1, rows.length, 8).setValues(rows);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'sync' })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'sync' })).setMimeType(ContentService.MimeType.JSON);
 }
 </textarea>
                     </div>
@@ -674,7 +684,7 @@ function doPost(e) {
         const STORAGE_KEY = 'timeline_agenda_2027_permanent_v1';
         const GAS_URL_KEY = 'timeline_agenda_2027_gas_url';
         // Tempelkan URL Web App Google Apps Script Anda di bawah ini agar semua HP otomatis terhubung:
-        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzd-ipn4UOanyKCTwTq7u_BVcK6RpLjtGnMAQe-3OJjY1vmJQh2mFMdXO8rx3vXU6sC/exec';
+        const DEFAULT_GAS_URL = '';
         const ADMIN_PIN_KEY = 'timeline_agenda_2027_admin_pin';
         const DEFAULT_PIN = '2027';
 
@@ -737,6 +747,7 @@ function doPost(e) {
         let currentMonth = 0;
         let events = [];
         let isAdmin = false;
+        let isSyncingFromGAS = false;
 
         function mergePermanentEvents(list) {
             const safeList = Array.isArray(list) ? list : [];
@@ -777,7 +788,13 @@ function doPost(e) {
         });
 
         function getActiveGasUrl() {
-            return (localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL || '').trim();
+            const raw = (localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL || '').trim();
+            if (!raw) return '';
+            return raw;
+        }
+
+        function isValidGasExecUrl(url) {
+            return /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec(\?.*)?$/i.test(url);
         }
 
         function updateSyncBanner() {
@@ -960,23 +977,6 @@ function doPost(e) {
             } else {
                 showToast('PIN tersimpan lokal saja (belum terhubung Google Sheets).', 'info');
             }
-        }
-
-        function logoutAdmin() {
-            isAdmin = false;
-            closeAdminAuthModal();
-            updateRoleUI();
-            renderAll();
-            showToast('Anda keluar dari Mode Admin.', 'info');
-        }
-
-        function changeAdminPin(e) {
-            e.preventDefault();
-            const newPin = document.getElementById('new-pin-input').value.trim();
-            if (newPin.length < 4) return showToast('PIN minimal 4 karakter.', 'error');
-            localStorage.setItem(ADMIN_PIN_KEY, newPin);
-            document.getElementById('new-pin-input').value = '';
-            showToast('PIN Admin berhasil diperbarui!', 'success');
         }
 
         function openApprovalModal() {
@@ -1496,6 +1496,8 @@ function doPost(e) {
                 if (!isSilent) showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'error');
                 return;
             }
+            if (isSyncingFromGAS) return;
+            isSyncingFromGAS = true;
             localStorage.setItem(GAS_URL_KEY, url);
             updateSyncBanner();
 
@@ -1511,18 +1513,40 @@ function doPost(e) {
                     localStorage.setItem(ADMIN_PIN_KEY, String(payload.adminPin));
                 }
 
-                events = mergePermanentEvents(data);
+                // Gabungkan data cloud dengan data lokal agar pengajuan/perubahan yang baru saja dibuat tidak hilang saat refresh
+                const cloudIds = new Set(data.filter(ev => ev && ev.id).map(ev => ev.id));
+                const localOnlyRecent = events.filter(ev =>
+                    ev &&
+                    ev.id &&
+                    !ev.permanent &&
+                    !cloudIds.has(ev.id) &&
+                    (ev.status === 'pending' || (isAdmin && ev.status === 'approved'))
+                );
+
+                // Jika Sheet kosong total (misalnya belum ada baris), pertahankan data lokal non-permanen agar tidak terhapus
+                const mergedSource = data.length > 0
+                    ? [...data, ...localOnlyRecent]
+                    : [...events];
+
+                events = mergePermanentEvents(mergedSource);
                 saveLocalOnly();
                 renderAll();
                 if (!isSilent) showToast('Data berhasil disinkronkan dari Google Sheets!', 'success');
             } catch (err) {
-                if (!isSilent) showToast('Gagal menarik data: ' + err.message, 'error');
+                // Jangan hapus data lokal jika fetch/JSON gagal
+                if (!isSilent) showToast('Gagal menarik data (data lokal tetap aman): ' + err.message, 'error');
+            } finally {
+                isSyncingFromGAS = false;
             }
         }
 
         async function pushPinToGAS(pin) {
             const url = getActiveGasUrl();
             if (!url) return;
+            if (!isValidGasExecUrl(url)) {
+                showToast('URL GAS harus berakhiran /exec', 'error');
+                return;
+            }
             try {
                 await fetch(url, {
                     method: 'POST',
@@ -1531,7 +1555,7 @@ function doPost(e) {
                     body: JSON.stringify({ action: 'setPin', pin: String(pin) })
                 });
             } catch (err) {
-                // Gagal kirim diam-diam; tetap ada di lokal
+                showToast('Gagal sinkron PIN: ' + err.message, 'error');
             }
         }
 
@@ -1539,6 +1563,10 @@ function doPost(e) {
             const url = (document.getElementById('gas-url-input').value || getActiveGasUrl()).trim();
             if (!url) {
                 if (!isSilent) showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'error');
+                return;
+            }
+            if (!isValidGasExecUrl(url)) {
+                showToast('URL GAS tidak valid. Pastikan berakhiran /exec dari Web App.', 'error');
                 return;
             }
             localStorage.setItem(GAS_URL_KEY, url);
@@ -1552,7 +1580,7 @@ function doPost(e) {
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({ action: 'sync', events })
                 });
-                if (!isSilent) showToast('Data berhasil dikirim ke Google Sheets!', 'success');
+                if (!isSilent) showToast('Permintaan kirim terkirim. Cek sheet Events2027 atau klik Tarik Data.', 'success');
             } catch (err) {
                 if (!isSilent) showToast('Gagal mengirim data: ' + err.message, 'error');
             }
@@ -1561,6 +1589,10 @@ function doPost(e) {
         async function submitPendingToGAS(ev) {
             const url = getActiveGasUrl();
             if (!url) return;
+            if (!isValidGasExecUrl(url)) {
+                showToast('URL GAS belum valid (/exec), pengajuan hanya tersimpan lokal.', 'error');
+                return;
+            }
             try {
                 await fetch(url, {
                     method: 'POST',
@@ -1569,7 +1601,7 @@ function doPost(e) {
                     body: JSON.stringify({ action: 'submit', event: ev })
                 });
             } catch (err) {
-                // Gagal kirim diam-diam; tetap ada di lokal
+                showToast('Gagal kirim pengajuan ke Sheets: ' + err.message, 'error');
             }
         }
 
