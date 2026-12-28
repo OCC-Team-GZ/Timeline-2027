@@ -288,9 +288,9 @@
 
     <!-- Footer -->
     <footer class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 no-print">
-        <p>© 2027 Timeline Kerja & Agenda. Data tersimpan otomatis di browser (LocalStorage).</p>
+        <p>© 2027 Timeline Kerja & Agenda. Hari libur nasional permanen; agenda tersimpan otomatis di browser (LocalStorage).</p>
         <button id="btn-reset-all" onclick="resetSampleData()" class="hidden hover:text-rose-400 transition underline underline-offset-4">
-            Kosongkan Semua Data
+            Kosongkan Agenda (Pertahankan Libur Nasional)
         </button>
     </footer>
 
@@ -490,55 +490,49 @@
                 </div>
 
                 <!-- Tab 2: Google Apps Script -->
-                <div id="tab-gas" class="hidden space-y-5">
-                    <div>
-                        <label class="block text-xs font-medium text-slate-300 mb-1.5">URL Web App Google Apps Script (Code.gs)</label>
-                        <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-cyan-400">
-                        <div class="flex flex-wrap items-center gap-2 mt-3">
-                            <button onclick="syncFromGAS()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-medium transition">
-                                <i data-lucide="cloud-download" class="w-4 h-4"></i>
-                                Tarik Data (GET)
+                <div id="tab-gas" class="hidden space-y-4">
+                    <div class="p-4 rounded-xl bg-slate-850 border border-slate-800 space-y-3">
+                        <label class="block text-xs font-semibold text-slate-300">URL Web App Google Apps Script</label>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+                            <button onclick="syncFromGAS()" class="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-medium transition whitespace-nowrap">
+                                Tarik Data
                             </button>
-                            <button onclick="pushToGAS()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 text-blue-300 text-xs sm:text-sm font-medium transition">
-                                <i data-lucide="cloud-upload" class="w-4 h-4"></i>
-                                Kirim Data (POST)
+                            <button onclick="pushToGAS()" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+                                Kirim Data
                             </button>
                         </div>
-                    </div>
-
-                    <div class="pt-3 border-t border-slate-800">
-                        <div class="flex items-center justify-between mb-2">
-                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Contoh Kode Google Apps Script (Code.gs)</h4>
-                            <button onclick="copyTextFromId('gas-sample-code', 'Kode Code.gs berhasil disalin!')" class="inline-flex items-center gap-1.5 text-xs text-teal-400 hover:text-teal-300 font-medium">
-                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                                Salin Kode
-                            </button>
-                        </div>
-                        <textarea id="gas-sample-code" readonly rows="10" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-slate-300 focus:outline-none leading-relaxed">function doGet() {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Agenda2027') || SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-  var data = sheet.getDataRange().getValues();
-  if (data.length <= 1) return ContentService.createTextOutput("[]").setMimeType(ContentService.MimeType.JSON);
-  var headers = data[0];
-  var result = data.slice(1).map(function(row) {
-    var obj = {};
-    headers.forEach(function(h, i) { obj[h] = row[i]; });
-    return obj;
-  });
-  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
-}
-
-function doPost(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Agenda2027') || SpreadsheetApp.getActiveSpreadsheet().insertSheet('Agenda2027');
-  var payload = JSON.parse(e.postData.contents);
-  sheet.clear();
-  sheet.appendRow(['id', 'date', 'time', 'title', 'category', 'note', 'status']);
-  payload.forEach(function(item) {
-    sheet.appendRow([item.id, item.date, item.time || '', item.title, item.category, item.note || '', item.status || 'approved']);
-  });
-  return ContentService.createTextOutput(JSON.stringify({status: 'ok', count: payload.length})).setMimeType(ContentService.MimeType.JSON);
-}</textarea>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Rincian Tanggal (View-Only) -->
+    <div id="detail-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0">
+                <div>
+                    <h3 id="detail-modal-date" class="text-base font-bold text-white flex items-center gap-2">
+                        <i data-lucide="calendar" class="w-4 h-4 text-teal-400"></i>
+                        1 Januari 2027
+                    </h3>
+                    <p id="detail-modal-day" class="text-xs text-slate-400 mt-0.5">Jumat</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="detail-modal-count" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">0 kegiatan</span>
+                    <button onclick="closeDetailModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="detail-modal-body" class="p-5 overflow-y-auto space-y-3 flex-1">
+                <!-- Populated via JS -->
+            </div>
+            <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end shrink-0">
+                <button onclick="closeDetailModal()" class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">
+                    Tutup
+                </button>
             </div>
         </div>
     </div>
@@ -546,13 +540,11 @@ function doPost(e) {
     <script>
         // --- Constants & Configuration ---
         const YEAR = 2027;
-        const STORAGE_KEY = 'timeline_agenda_2027_holidays_v1';
+        const STORAGE_KEY = 'timeline_agenda_2027_permanent_v1';
         const GAS_URL_KEY = 'timeline_agenda_2027_gas_url';
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxfSOWAkMfjTdyXfI3SYW5qWLVspTVfsX-zabZKtTTdVedE6HtzP9-zxXcCpKqzFSeW/exec';
         const ADMIN_PIN_KEY = 'timeline_agenda_2027_admin_pin';
         const DEFAULT_PIN = '2027';
-
-        // Tempelkan URL Web App Google Apps Script Anda di bawah ini sebelum upload ke GitHub Pages
-        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxfSOWAkMfjTdyXfI3SYW5qWLVspTVfsX-zabZKtTTdVedE6HtzP9-zxXcCpKqzFSeW/exec';
 
         const MONTH_NAMES = [
             'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -565,54 +557,79 @@ function doPost(e) {
             kerja: {
                 label: 'Kerja / Rapat',
                 dotClass: 'bg-cyan-400',
-                chipClass: 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/30',
+                chipClass: 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30',
                 badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
             },
             libur: {
                 label: 'Libur / Cuti',
                 dotClass: 'bg-rose-400',
-                chipClass: 'bg-rose-500/20 text-rose-200 border border-rose-500/30',
+                chipClass: 'bg-rose-500/15 text-rose-300 border border-rose-500/30',
                 badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
             },
             deadline: {
                 label: 'Deadline',
                 dotClass: 'bg-amber-400',
-                chipClass: 'bg-amber-500/20 text-amber-200 border border-amber-500/30',
+                chipClass: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
                 badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30'
             },
             event: {
                 label: 'Event',
                 dotClass: 'bg-violet-400',
-                chipClass: 'bg-violet-500/20 text-violet-200 border border-violet-500/30',
+                chipClass: 'bg-violet-500/15 text-violet-300 border border-violet-500/30',
                 badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30'
             }
         };
 
-        // Initial Data: Hari Libur Nasional Indonesia 2027
+        // Initial Data: Hari Libur Nasional Indonesia 2027 (Permanen)
         const DEFAULT_EVENTS = [
-            { id: 'nat-2027-01', date: '2027-01-01', time: '', title: 'Tahun Baru 2027 Masehi', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-02', date: '2027-01-06', time: '', title: 'Isra Mikraj Nabi Muhammad SAW', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-03', date: '2027-02-06', time: '', title: 'Tahun Baru Imlek 2578 Kongzili', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-04', date: '2027-03-08', time: '', title: 'Hari Suci Nyepi (Tahun Baru Saka 1949)', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-05', date: '2027-03-10', time: '', title: 'Hari Raya Idul Fitri 1448 H (Hari 1)', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-06', date: '2027-03-11', time: '', title: 'Hari Raya Idul Fitri 1448 H (Hari 2)', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-07', date: '2027-03-26', time: '', title: 'Wafat Yesus Kristus', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-08', date: '2027-03-28', time: '', title: 'Kebangkitan Yesus Kristus (Paskah)', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-09', date: '2027-05-01', time: '', title: 'Hari Buruh Internasional', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-10', date: '2027-05-06', time: '', title: 'Kenaikan Yesus Kristus', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-11', date: '2027-05-17', time: '', title: 'Hari Raya Idul Adha 1448 H', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-12', date: '2027-05-20', time: '', title: 'Hari Raya Waisak 2571 BE', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-13', date: '2027-06-01', time: '', title: 'Hari Lahir Pancasila', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-14', date: '2027-06-06', time: '', title: 'Tahun Baru Islam 1449 H', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-15', date: '2027-08-15', time: '', title: 'Maulid Nabi Muhammad SAW', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-16', date: '2027-08-17', time: '', title: 'Hari Kemerdekaan RI ke-82', category: 'libur', note: 'Hari Libur Nasional' },
-            { id: 'nat-2027-17', date: '2027-12-25', time: '', title: 'Hari Raya Natal', category: 'libur', note: 'Hari Libur Nasional' }
+            { id: 'nat-2027-01', date: '2027-01-01', time: '', title: 'Tahun Baru 2027 Masehi', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-02', date: '2027-01-06', time: '', title: 'Isra Mikraj Nabi Muhammad SAW', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-03', date: '2027-02-06', time: '', title: 'Tahun Baru Imlek 2578 Kongzili', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-04', date: '2027-03-08', time: '', title: 'Hari Suci Nyepi (Tahun Baru Saka 1949)', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-05', date: '2027-03-10', time: '', title: 'Hari Raya Idul Fitri 1448 H (Hari 1)', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-06', date: '2027-03-11', time: '', title: 'Hari Raya Idul Fitri 1448 H (Hari 2)', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-07', date: '2027-03-26', time: '', title: 'Wafat Yesus Kristus', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-08', date: '2027-03-28', time: '', title: 'Kebangkitan Yesus Kristus (Paskah)', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-09', date: '2027-05-01', time: '', title: 'Hari Buruh Internasional', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-10', date: '2027-05-06', time: '', title: 'Kenaikan Yesus Kristus', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-11', date: '2027-05-17', time: '', title: 'Hari Raya Idul Adha 1448 H', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-12', date: '2027-05-20', time: '', title: 'Hari Raya Waisak 2571 BE', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-13', date: '2027-06-01', time: '', title: 'Hari Lahir Pancasila', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-14', date: '2027-06-06', time: '', title: 'Tahun Baru Islam 1449 H', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-15', date: '2027-08-15', time: '', title: 'Maulid Nabi Muhammad SAW', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-16', date: '2027-08-17', time: '', title: 'Hari Kemerdekaan RI ke-82', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' },
+            { id: 'nat-2027-17', date: '2027-12-25', time: '', title: 'Hari Raya Natal', category: 'libur', note: 'Hari Libur Nasional', permanent: true, status: 'approved' }
         ];
 
         // --- App State ---
         let currentMonth = 0; // 0 = Januari, 11 = Desember
         let events = [];
         let isAdmin = false;
+
+        // Menggabungkan hari libur nasional permanen dengan data agenda lain tanpa duplikasi ID
+        function mergePermanentEvents(list) {
+            const safeList = Array.isArray(list) ? list : [];
+            const byId = new Map();
+
+            // Masukkan data yang ada terlebih dahulu
+            safeList.forEach(ev => {
+                if (!ev || !ev.id) return;
+                byId.set(ev.id, { ...ev });
+            });
+
+            // Pastikan seluruh hari libur nasional permanen selalu ada & berstatus approved
+            DEFAULT_EVENTS.forEach(nat => {
+                const existing = byId.get(nat.id);
+                byId.set(nat.id, {
+                    ...nat,
+                    ...(existing ? { time: existing.time || '', note: existing.note || nat.note } : {}),
+                    permanent: true,
+                    status: 'approved'
+                });
+            });
+
+            return Array.from(byId.values());
+        }
 
         // --- Initialization ---
         document.addEventListener('DOMContentLoaded', () => {
@@ -636,13 +653,13 @@ function doPost(e) {
                 const stored = localStorage.getItem(STORAGE_KEY);
                 if (stored) {
                     const parsed = JSON.parse(stored);
-                    events = Array.isArray(parsed) ? parsed : [...DEFAULT_EVENTS];
+                    events = mergePermanentEvents(parsed);
                 } else {
-                    events = [...DEFAULT_EVENTS];
+                    events = mergePermanentEvents([]);
                     saveData();
                 }
             } catch (e) {
-                events = [...DEFAULT_EVENTS];
+                events = mergePermanentEvents([]);
             }
 
             const savedGasUrl = getActiveGasUrl();
@@ -652,15 +669,16 @@ function doPost(e) {
         }
 
         function saveData() {
+            events = mergePermanentEvents(events);
             localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
         }
 
         function resetSampleData() {
             if (!isAdmin) return showToast('Hanya Admin yang dapat mengosongkan data.', 'error');
-            events = [];
+            events = mergePermanentEvents([]);
             saveData();
             renderAll();
-            showToast('Seluruh data berhasil dikosongkan.', 'info');
+            showToast('Agenda dikosongkan; Hari Libur Nasional tetap dipertahankan.', 'info');
         }
 
         // --- Role & Approval Helpers ---
@@ -1137,6 +1155,10 @@ function doPost(e) {
 
         function deleteEvent(id) {
             if (!isAdmin) return showToast('Hanya Admin yang dapat menghapus kegiatan.', 'error');
+            const target = events.find(ev => ev.id === id);
+            if (target && (target.permanent || String(id).startsWith('nat-2027-'))) {
+                return showToast('Hari Libur Nasional bersifat permanen dan tidak bisa dihapus.', 'error');
+            }
             events = events.filter(ev => ev.id !== id);
             saveData();
             renderAll();
@@ -1204,7 +1226,6 @@ function doPost(e) {
                                     </button>
                                 </div>` : ''}
                             </div>
-                            </div>
                             ${ev.time ? `<p class="text-xs font-mono text-slate-400 flex items-center gap-1.5"><i data-lucide="clock" class="w-3 h-3"></i> ${ev.time}</p>` : ''}
                             ${ev.note ? `<p class="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">${escapeHtml(ev.note)}</p>` : ''}
                         </div>
@@ -1226,6 +1247,10 @@ function doPost(e) {
 
         function deleteEventFromDetail(id, dateStr) {
             if (!isAdmin) return showToast('Hanya Admin yang dapat menghapus kegiatan.', 'error');
+            const target = events.find(ev => ev.id === id);
+            if (target && (target.permanent || String(id).startsWith('nat-2027-'))) {
+                return showToast('Hari Libur Nasional bersifat permanen dan tidak bisa dihapus.', 'error');
+            }
             events = events.filter(ev => ev.id !== id);
             saveData();
             renderAll();
@@ -1273,11 +1298,11 @@ function doPost(e) {
             try {
                 const parsed = JSON.parse(raw);
                 if (!Array.isArray(parsed)) throw new Error('Data harus berupa array JSON.');
-                events = parsed;
+                events = mergePermanentEvents(parsed);
                 saveData();
                 renderAll();
                 closeScriptModal();
-                showToast(`Berhasil menerapkan ${events.length} data ke kalender!`, 'success');
+                showToast(`Berhasil menerapkan ${events.length} data (termasuk libur nasional permanen)!`, 'success');
             } catch (err) {
                 showToast('JSON tidak valid: ' + err.message, 'error');
             }
@@ -1296,7 +1321,7 @@ function doPost(e) {
                 const res = await fetch(url);
                 const data = await res.json();
                 if (Array.isArray(data)) {
-                    events = data;
+                    events = mergePermanentEvents(data);
                     saveData();
                     renderAll();
                     if (!isSilent) {
