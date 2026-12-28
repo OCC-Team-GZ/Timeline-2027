@@ -509,18 +509,23 @@
                 <!-- Tab 2: Google Apps Script -->
                 <div id="tab-gas" class="hidden space-y-4">
                     <div class="p-4 rounded-xl bg-slate-850 border border-slate-800 space-y-3">
-                        <label class="block text-xs font-semibold text-slate-300">URL Web App Google Apps Script</label>
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="block text-xs font-semibold text-slate-300">URL Web App Google Apps Script</label>
+                            <span id="gas-test-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                                Belum dites
+                            </span>
+                        </div>
                         <div class="flex flex-col sm:flex-row gap-2">
-                        <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
-                        <button onclick="syncFromGAS(false)" class="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-medium transition whitespace-nowrap">
-                            Tarik Data
-                        </button>
-                        <button onclick="pushToGAS(false)" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
-                            Kirim Data
-                        </button>
-                    </div>
+                            <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+                            <button type="button" onclick="saveGasConnection()" class="px-4 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-200 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+                                Simpan Koneksi
+                            </button>
+                            <button type="button" onclick="testGasConnection()" class="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs sm:text-sm font-medium transition whitespace-nowrap">
+                                Tes Koneksi
+                            </button>
+                        </div>
                         <p class="text-[11px] text-slate-400">
-                            Catatan: URL ini disimpan di browser perangkat ini. Agar semua HP otomatis terhubung tanpa setting ulang, isi juga <code class="text-cyan-300">DEFAULT_GAS_URL</code> di dalam <code class="text-cyan-300">index.html</code> lalu upload ke GitHub Pages.
+                            Refresh dan pengiriman data berjalan <strong>otomatis</strong> di latar belakang. URL disimpan di browser perangkat ini; agar semua HP otomatis terhubung tanpa setting ulang, isi juga <code class="text-cyan-300">DEFAULT_GAS_URL</code> di dalam <code class="text-cyan-300">index.html</code> lalu upload ke GitHub Pages.
                         </p>
                     </div>
 
@@ -759,7 +764,18 @@ function doPost(e) {
 
             safeList.forEach(ev => {
                 if (!ev || !ev.id) return;
-                byId.set(ev.id, { ...ev, status: ev.status || 'approved' });
+                const normalizedDate = normalizeDateStr(ev.date);
+                const normalizedTime = normalizeTimeStr(ev.time);
+                byId.set(ev.id, {
+                    ...ev,
+                    id: String(ev.id).trim(),
+                    date: normalizedDate,
+                    time: normalizedTime,
+                    title: String(ev.title || '').trim(),
+                    category: CATEGORY_CONFIG[ev.category] ? ev.category : 'kerja',
+                    note: String(ev.note || '').trim(),
+                    status: String(ev.status || 'approved').trim() || 'approved'
+                });
             });
 
             DEFAULT_EVENTS.forEach(nat => {
@@ -773,6 +789,33 @@ function doPost(e) {
             });
 
             return Array.from(byId.values());
+        }
+
+        function normalizeDateStr(val) {
+            if (!val) return '';
+            const str = String(val).trim();
+            // Sudah YYYY-MM-DD
+            if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+
+            // Format ISO / Date dari Google Sheets (mis. 2026-12-31T17:00:00.000Z -> lokal YYYY-MM-DD)
+            const parsed = new Date(str);
+            if (!isNaN(parsed.getTime())) {
+                const y = parsed.getFullYear();
+                const m = String(parsed.getMonth() + 1).padStart(2, '0');
+                const d = String(parsed.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+            return str.slice(0, 10);
+        }
+
+        function normalizeTimeStr(val) {
+            if (!val) return '';
+            const str = String(val).trim();
+            const match = str.match(/(\d{1,2}):(\d{2})/);
+            if (match) {
+                return `${String(match[1]).padStart(2, '0')}:${match[2]}`;
+            }
+            return '';
         }
 
         // --- Initialization ---
@@ -855,7 +898,12 @@ function doPost(e) {
 
         async function flushCloudQueue(isSilent = false) {
             const url = getActiveGasUrl();
-            if (!url || !isValidGasExecUrl(url)) return;
+            if (!url || !isValidGasExecUrl(url)) {
+                if (!isSilent && pendingCloudActions.length > 0) {
+                    showToast('URL Google Apps Script belum valid (/exec).', 'error');
+                }
+                return;
+            }
             if (isPushingToGAS || pendingCloudActions.length === 0) return;
 
             isPushingToGAS = true;
@@ -1504,7 +1552,12 @@ function doPost(e) {
         function openScriptModal() {
             if (!isAdmin) return showToast('Hanya Admin yang dapat membuka Konfigurasi Skrip.', 'error');
             document.getElementById('json-script-input').value = JSON.stringify(events, null, 2);
-            document.getElementById('gas-url-input').value = getActiveGasUrl();
+            const activeUrl = getActiveGasUrl();
+            document.getElementById('gas-url-input').value = activeUrl;
+            setGasTestBadge(
+                activeUrl ? (isValidGasExecUrl(activeUrl) ? 'Siap dites' : 'Format bukan /exec') : 'Belum diatur',
+                activeUrl && isValidGasExecUrl(activeUrl) ? 'info' : 'neutral'
+            );
             switchScriptTab('json');
             const modal = document.getElementById('script-modal');
             modal.classList.remove('hidden');
@@ -1519,36 +1572,116 @@ function doPost(e) {
         }
 
         function switchScriptTab(tab) {
+            const isJson = tab === 'json';
             const jsonBtn = document.getElementById('tab-json-btn');
             const gasBtn = document.getElementById('tab-gas-btn');
             const jsonTab = document.getElementById('tab-json');
             const gasTab = document.getElementById('tab-gas');
 
-            if (tab === 'json') {
-                jsonBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition';
-                gasBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
-                jsonTab.classList.remove('hidden');
-                gasTab.classList.add('hidden');
-            } else {
-                gasBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-cyan-400 text-cyan-400 transition';
-                jsonBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
-                gasTab.classList.remove('hidden');
-                jsonTab.classList.add('hidden');
+            if (jsonBtn) {
+                jsonBtn.className = isJson
+                    ? 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition'
+                    : 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
             }
+            if (gasBtn) {
+                gasBtn.className = !isJson
+                    ? 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition'
+                    : 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
+            }
+
+            jsonTab?.classList.toggle('hidden', !isJson);
+            gasTab?.classList.toggle('hidden', isJson);
+            lucide.createIcons();
         }
 
         function applyJsonScript() {
             if (!isAdmin) return showToast('Hanya Admin yang dapat menerapkan JSON.', 'error');
+            const raw = (document.getElementById('json-script-input')?.value || '').trim();
+            if (!raw) return showToast('Skrip JSON masih kosong.', 'error');
+
             try {
-                const parsed = JSON.parse(document.getElementById('json-script-input').value);
-                if (!Array.isArray(parsed)) throw new Error('Harus berupa array JSON.');
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed)) {
+                    throw new Error('Format harus berupa array JSON [...]');
+                }
                 events = mergePermanentEvents(parsed);
                 saveData(true);
                 renderAll();
                 closeScriptModal();
-                showToast('Data JSON berhasil diterapkan!', 'success');
+                showToast('Data JSON berhasil diterapkan & disinkronkan!', 'success');
             } catch (err) {
                 showToast('JSON tidak valid: ' + err.message, 'error');
+            }
+        }
+
+        function setGasTestBadge(label, status = 'neutral') {
+            const badge = document.getElementById('gas-test-badge');
+            if (!badge) return;
+            const styles = {
+                neutral: 'bg-slate-800 text-slate-400 border-slate-700',
+                info: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
+                success: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+                error: 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+            };
+            badge.className = `text-[11px] px-2.5 py-0.5 rounded-full border font-medium ${styles[status] || styles.neutral}`;
+            badge.textContent = label;
+        }
+
+        async function saveGasConnection() {
+            if (!isAdmin) return showToast('Hanya Admin yang dapat menyimpan koneksi.', 'error');
+            const url = (document.getElementById('gas-url-input').value || '').trim();
+            if (!url) {
+                localStorage.removeItem(GAS_URL_KEY);
+                updateSyncBanner();
+                setGasTestBadge('Belum diatur', 'neutral');
+                showToast('Koneksi Google Sheets dikosongkan.', 'info');
+                return;
+            }
+            if (!isValidGasExecUrl(url)) {
+                setGasTestBadge('URL tidak valid', 'error');
+                showToast('URL harus berakhiran /exec dari Deploy Web App.', 'error');
+                return;
+            }
+            localStorage.setItem(GAS_URL_KEY, url);
+            updateSyncBanner();
+            setGasTestBadge('Tersimpan • Menguji...', 'info');
+            showToast('Koneksi disimpan! Menguji & me-refresh data...', 'info');
+            const ok = await testGasConnection(true);
+            if (ok) {
+                await syncFromGAS(true);
+                if (pendingCloudActions.length > 0) {
+                    await flushCloudQueue(true);
+                }
+            }
+        }
+
+        async function testGasConnection(isSilentToast = false) {
+            const url = (document.getElementById('gas-url-input').value || getActiveGasUrl()).trim();
+            if (!url) {
+                setGasTestBadge('Belum diatur', 'neutral');
+                if (!isSilentToast) showToast('Masukkan URL Google Apps Script dulu.', 'error');
+                return false;
+            }
+            if (!isValidGasExecUrl(url)) {
+                setGasTestBadge('Bukan /exec', 'error');
+                if (!isSilentToast) showToast('URL tidak valid. Pastikan berakhiran /exec.', 'error');
+                return false;
+            }
+
+            setGasTestBadge('Menguji...', 'info');
+            try {
+                const res = await fetch(url, { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const isValidPayload = Array.isArray(data) || (data && Array.isArray(data.events));
+                if (!isValidPayload) throw new Error('Respons bukan JSON agenda');
+                setGasTestBadge('Terhubung ✓', 'success');
+                if (!isSilentToast) showToast('Koneksi ke Google Spreadsheet berhasil!', 'success');
+                return true;
+            } catch (err) {
+                setGasTestBadge('Gagal terhubung', 'error');
+                if (!isSilentToast) showToast('Tes koneksi gagal: ' + err.message, 'error');
+                return false;
             }
         }
 
@@ -1578,8 +1711,23 @@ function doPost(e) {
                     localStorage.setItem(ADMIN_PIN_KEY, String(payload.adminPin));
                 }
 
+                // Normalisasi data dari Sheet (termasuk tanggal ISO & status)
+                const normalizedCloud = data
+                    .filter(ev => ev && ev.id)
+                    .map(ev => ({
+                        ...ev,
+                        id: String(ev.id).trim(),
+                        date: normalizeDateStr(ev.date),
+                        time: normalizeTimeStr(ev.time),
+                        title: String(ev.title || '').trim(),
+                        category: CATEGORY_CONFIG[ev.category] ? ev.category : 'kerja',
+                        note: String(ev.note || '').trim(),
+                        status: String(ev.status || 'approved').trim() || 'approved',
+                        permanent: Boolean(ev.permanent) || String(ev.id).startsWith('nat-2027-')
+                    }));
+
                 // Gabungkan data cloud dengan data lokal agar pengajuan/perubahan yang baru saja dibuat tidak hilang saat refresh
-                const cloudIds = new Set(data.filter(ev => ev && ev.id).map(ev => ev.id));
+                const cloudIds = new Set(normalizedCloud.map(ev => ev.id));
                 const localOnlyRecent = events.filter(ev =>
                     ev &&
                     ev.id &&
@@ -1589,17 +1737,19 @@ function doPost(e) {
                 );
 
                 // Jika Sheet kosong total (misalnya belum ada baris), pertahankan data lokal non-permanen agar tidak terhapus
-                const mergedSource = data.length > 0
-                    ? [...data, ...localOnlyRecent]
+                const mergedSource = normalizedCloud.length > 0
+                    ? [...normalizedCloud, ...localOnlyRecent]
                     : [...events];
 
                 events = mergePermanentEvents(mergedSource);
                 saveLocalOnly();
+                setGasTestBadge('Terhubung ✓', 'success');
                 renderAll();
-                if (!isSilent) showToast('Data berhasil disinkronkan dari Google Sheets!', 'success');
+                if (!isSilent) showToast('Data berhasil di-refresh dari Google Sheets!', 'success');
             } catch (err) {
                 // Jangan hapus data lokal jika fetch/JSON gagal
-                if (!isSilent) showToast('Gagal menarik data (data lokal tetap aman): ' + err.message, 'error');
+                setGasTestBadge('Gagal refresh', 'error');
+                if (!isSilent) showToast('Gagal refresh data (data lokal tetap aman): ' + err.message, 'error');
             } finally {
                 isSyncingFromGAS = false;
             }
@@ -1640,7 +1790,15 @@ function doPost(e) {
                 showToast('URL GAS belum valid (/exec), pengajuan hanya tersimpan lokal.', 'error');
                 return;
             }
-            enqueueCloudAction({ action: 'submit', event: ev });
+            enqueueCloudAction({
+                action: 'submit',
+                event: {
+                    ...ev,
+                    date: normalizeDateStr(ev.date),
+                    time: normalizeTimeStr(ev.time),
+                    status: 'pending'
+                }
+            });
         }
 
         // --- Utilities ---
