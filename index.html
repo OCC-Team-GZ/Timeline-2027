@@ -80,12 +80,17 @@
                     <h1 class="text-base sm:text-xl font-bold tracking-tight text-white truncate">
                         Timeline Kerja & Agenda <span class="text-teal-400">2027</span>
                     </h1>
-                    <p class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">Manajemen jadwal tahunan, libur nasional, dan rangkuman kegiatan</p>
+                    <p id="sync-status-text" class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">Mode Lokal (Belum terhubung Google Sheets)</p>
                 </div>
             </div>
 
             <!-- Action Buttons -->
             <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <!-- Sync Refresh Button -->
+                <button id="btn-sync-now" onclick="syncFromGAS(false)" class="hidden inline-flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-cyan-300 text-xs sm:text-sm font-medium transition active:scale-95" title="Sinkronkan ulang dari Google Sheets">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    <span class="hidden lg:inline">Sinkron</span>
+                </button>
                 <!-- Role / Admin Mode Button -->
                 <button id="btn-admin-toggle" onclick="openAdminAuthModal()" class="inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-300 text-xs sm:text-sm font-medium transition active:scale-95" title="Masuk Mode Admin / Manajemen">
                     <i data-lucide="lock" class="w-4 h-4 text-amber-400"></i>
@@ -114,10 +119,23 @@
 
     <!-- Main Content -->
     <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        
+
+        <!-- Banner Peringatan Jika Belum Terhubung Google Sheets -->
+        <div id="cloud-warning-banner" class="hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 text-xs sm:text-sm text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+            <div class="flex items-start sm:items-center gap-2.5">
+                <i data-lucide="cloud-off" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0"></i>
+                <span>
+                    <strong>Data belum tersinkronisasi antar HP!</strong> Saat ini pengajuan di HP A hanya tersimpan di browser HP A. Hubungkan ke <strong>Google Sheets (Apps Script)</strong> agar pengajuan muncul di HP Admin.
+                </span>
+            </div>
+            <button onclick="openAdminAuthModal()" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-xs whitespace-nowrap transition">
+                Login Admin & Atur GAS
+            </button>
+        </div>
+
         <!-- Top Grid: 2 Columns (Left: Months List, Right: Calendar Preview) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            
+
             <!-- Panel Kiri: Daftar Bulan 2027 -->
             <aside class="lg:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl no-print flex flex-col">
                 <div class="flex items-center justify-between mb-3 px-1">
@@ -129,7 +147,6 @@
                         0 Total
                     </span>
                 </div>
-                <!-- Grid on mobile/tablet, vertical list on desktop -->
                 <div id="months-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2 flex-1">
                     <!-- Populated via JS -->
                 </div>
@@ -152,65 +169,64 @@
                     </div>
 
                     <!-- Category Legend -->
-                    <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                        <span class="inline-flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> Kerja / Rapat
-                        </span>
-                        <span class="inline-flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span> Libur / Cuti
-                        </span>
-                        <span class="inline-flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Deadline
-                        </span>
-                        <span class="inline-flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span> Event
-                        </span>
-                    </div>
+                <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> Kerja / Rapat
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span> Libur / Cuti
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Deadline
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span> Event
+                    </span>
+                    <!-- Filter Status Kalender (Khusus Admin) -->
+                    <select id="calendar-status-filter" onchange="renderAll()" class="hidden bg-slate-800 border border-slate-700 text-amber-300 text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-amber-400 no-print" title="Filter status di kalender">
+                        <option value="approved">Kalender: Disetujui</option>
+                        <option value="pending">Kalender: Menunggu (Pending)</option>
+                        <option value="all">Kalender: Semua Status</option>
+                    </select>
                 </div>
+            </div>
 
-                <!-- Day Headers (Senin - Minggu) -->
-                <div class="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center shrink-0">
-                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sen</div>
-                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sel</div>
-                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Rab</div>
-                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Kam</div>
-                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Jum</div>
-                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sab</div>
-                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-rose-400 py-1.5">Min</div>
-                </div>
+            <!-- Day Names Header -->
+            <div class="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2 text-center shrink-0">
+                <div class="text-[11px] font-semibold text-slate-400 py-1">SEN</div>
+                <div class="text-[11px] font-semibold text-slate-400 py-1">SEL</div>
+                <div class="text-[11px] font-semibold text-slate-400 py-1">RAB</div>
+                <div class="text-[11px] font-semibold text-slate-400 py-1">KAM</div>
+                <div class="text-[11px] font-semibold text-slate-400 py-1">JUM</div>
+                <div class="text-[11px] font-semibold text-slate-400 py-1">SAB</div>
+                <div class="text-[11px] font-semibold text-rose-400 py-1">MIN</div>
+            </div>
 
-                <!-- Calendar Days Grid -->
-                <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 auto-rows-fr">
-                    <!-- Populated via JS -->
-                </div>
-                <p class="text-[11px] text-slate-500 mt-3 flex items-center gap-1.5 no-print shrink-0">
-                    <i data-lucide="info" class="w-3.5 h-3.5"></i>
-                    Klik pada kotak tanggal untuk melihat rincian kegiatan. Untuk menambah acara baru, gunakan tombol <strong>+ Tambah Kegiatan</strong> di atas.
-                </p>
+            <!-- Calendar Grid -->
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2 flex-1 auto-rows-fr">
+                <!-- Populated via JS -->
+            </div>
+
+            <p class="text-[11px] text-slate-500 mt-3 shrink-0 no-print">
+                Klik pada kotak tanggal untuk melihat rincian kegiatan. Untuk menambah acara baru, gunakan tombol <strong class="text-slate-300">Ajukan / Tambah Kegiatan</strong> di atas.
+            </p>
             </section>
         </div>
 
-        <!-- Bagian Bawah: Rangkuman Kegiatan Bulan Terpilih -->
+        <!-- Bottom Section: Rangkuman Bulanan -->
         <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl print-card">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                <div>
-                    <h2 id="summary-title" class="text-lg sm:text-xl font-bold text-white flex items-center gap-2.5 print-text-dark">
-                        <span class="w-1.5 h-6 rounded-full bg-teal-400 inline-block"></span>
-                        Rangkuman Kegiatan – Januari 2027
-                    </h2>
-                    <p class="text-xs sm:text-sm text-slate-400 mt-1">Daftar kronologis seluruh rencana kerja, libur, cuti, dan target di bulan terpilih.</p>
-                </div>
-
-                <!-- Filter Kategori -->
-                <div class="flex items-center gap-2 no-print">
-                    <select id="filter-category" onchange="renderSummary()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-teal-400">
-                        <option value="all">Semua Kategori</option>
-                        <option value="kerja">Kerja / Rapat</option>
-                        <option value="libur">Libur / Cuti</option>
-                        <option value="deadline">Deadline / Target</option>
-                        <option value="event">Event / Lainnya</option>
-                    </select>
-                </div>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                <h2 id="summary-title" class="text-lg sm:text-xl font-bold text-white flex items-center gap-2.5 print-text-dark">
+                    <span class="w-1.5 h-6 rounded-full bg-teal-400 inline-block"></span>
+                    Rangkuman Kegiatan – Januari 2027
+                </h2>
+                <select id="filter-category" onchange="renderSummary()" class="bg-slate-850 border border-slate-700 text-slate-200 text-xs sm:text-sm rounded-xl px-3.5 py-2 focus:outline-none focus:border-teal-400 no-print">
+                    <option value="all">Semua Kategori</option>
+                    <option value="kerja">Kerja / Rapat</option>
+                    <option value="libur">Libur / Cuti</option>
+                    <option value="deadline">Deadline</option>
+                    <option value="event">Event</option>
+                </select>
             </div>
 
             <!-- Statistik Singkat -->
@@ -288,7 +304,7 @@
 
     <!-- Footer -->
     <footer class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 no-print">
-        <p>© 2027 Timeline Kerja & Agenda. Hari libur nasional permanen; agenda tersimpan otomatis di browser (LocalStorage).</p>
+        <p>© 2027 Timeline Kerja & Agenda. Hari libur nasional permanen; sinkronisasi lintas HP via Google Sheets.</p>
         <button id="btn-reset-all" onclick="resetSampleData()" class="hidden hover:text-rose-400 transition underline underline-offset-4">
             Kosongkan Agenda (Pertahankan Libur Nasional)
         </button>
@@ -474,7 +490,7 @@
                 <!-- Tab 1: JSON Manual -->
                 <div id="tab-json" class="space-y-4">
                     <p class="text-xs sm:text-sm text-slate-400">
-                        Paste atau edit array JSON jadwal tahun 2027 Anda di bawah ini. Format: <code class="text-cyan-300 font-mono text-xs">[{ "id", "date", "time", "title", "category", "note" }]</code>.
+                        Paste atau edit array JSON jadwal tahun 2027 Anda di bawah ini. Format: <code class="text-cyan-300 font-mono text-xs">[{ "id", "date", "time", "title", "category", "note", "status" }]</code>.
                     </p>
                     <textarea id="json-script-input" spellcheck="false" rows="12" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-4 font-mono text-xs text-teal-300 focus:outline-none focus:border-teal-400 leading-relaxed"></textarea>
                     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -494,14 +510,129 @@
                     <div class="p-4 rounded-xl bg-slate-850 border border-slate-800 space-y-3">
                         <label class="block text-xs font-semibold text-slate-300">URL Web App Google Apps Script</label>
                         <div class="flex flex-col sm:flex-row gap-2">
-                            <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
-                            <button onclick="syncFromGAS()" class="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-medium transition whitespace-nowrap">
-                                Tarik Data
-                            </button>
-                            <button onclick="pushToGAS()" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
-                                Kirim Data
-                            </button>
+                        <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+                        <button onclick="syncFromGAS(false)" class="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-medium transition whitespace-nowrap">
+                            Tarik Data
+                        </button>
+                        <button onclick="pushToGAS(false)" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+                            Kirim Data
+                        </button>
+                    </div>
+                        <p class="text-[11px] text-slate-400">
+                            Catatan: URL ini disimpan di browser perangkat ini. Agar semua HP otomatis terhubung tanpa setting ulang, isi juga <code class="text-cyan-300">DEFAULT_GAS_URL</code> di dalam <code class="text-cyan-300">index.html</code> lalu upload ke GitHub Pages.
+                        </p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-semibold text-slate-300">Kode Google Apps Script (Code.gs)</label>
+                            <button onclick="copyTextFromId('gas-code-template', 'Kode Code.gs berhasil disalin!')" class="text-xs text-teal-400 hover:underline">Salin Code.gs</button>
                         </div>
+                        <textarea id="gas-code-template" readonly spellcheck="false" rows="10" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-slate-300 leading-relaxed">const SHEET_NAME = 'Events2027';
+const CONFIG_SHEET_NAME = 'Config';
+
+function getSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+    sheet.appendRow(['id', 'date', 'time', 'title', 'category', 'note', 'status', 'permanent']);
+  }
+  return sheet;
+}
+
+function getConfigSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(CONFIG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG_SHEET_NAME);
+    sheet.appendRow(['key', 'value']);
+  }
+  return sheet;
+}
+
+function getAdminPin_() {
+  const sheet = getConfigSheet_();
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0] === 'adminPin' && rows[i][1]) {
+      return String(rows[i][1]);
+    }
+  }
+  return '';
+}
+
+function setAdminPin_(pin) {
+  const sheet = getConfigSheet_();
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0] === 'adminPin') {
+      sheet.getRange(i + 1, 2).setValue(String(pin));
+      return;
+    }
+  }
+  sheet.appendRow(['adminPin', String(pin)]);
+}
+
+function doGet() {
+  const sheet = getSheet_();
+  const rows = sheet.getDataRange().getValues();
+  const data = rows.length <= 1 ? [] : rows.slice(1).filter(r => r[0]).map(r => {
+    const obj = {};
+    rows[0].forEach((h, i) => obj[h] = r[i]);
+    obj.permanent = String(obj.permanent) === 'true';
+    return obj;
+  });
+  const adminPin = getAdminPin_();
+  return ContentService.createTextOutput(JSON.stringify({ events: data, adminPin })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const sheet = getSheet_();
+  const payload = JSON.parse(e.postData.contents || '{}');
+
+  // Update PIN Admin secara terpusat
+  if (payload && payload.action === 'setPin' && payload.pin) {
+    setAdminPin_(String(payload.pin));
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'setPin' })).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // Mendukung mode { action: 'submit', event: {...} } agar pengajuan Staff tidak menimpa data Admin
+  if (payload && payload.action === 'submit' && payload.event) {
+    const ev = payload.event;
+    sheet.appendRow([
+      ev.id || '',
+      ev.date || '',
+      ev.time || '',
+      ev.title || '',
+      ev.category || 'kerja',
+      ev.note || '',
+      'pending',
+      ev.permanent ? 'true' : 'false'
+    ]);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'submit' })).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // Mode sync penuh (Admin / replace)
+  const list = Array.isArray(payload) ? payload : (payload.events || []);
+  sheet.clearContents();
+  sheet.appendRow(['id', 'date', 'time', 'title', 'category', 'note', 'status', 'permanent']);
+  if (list.length > 0) {
+    const rows = list.map(ev => [
+      ev.id || '',
+      ev.date || '',
+      ev.time || '',
+      ev.title || '',
+      ev.category || 'kerja',
+      ev.note || '',
+      ev.status || 'approved',
+      ev.permanent ? 'true' : 'false'
+    ]);
+    sheet.getRange(2, 1, rows.length, 8).setValues(rows);
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: 'sync' })).setMimeType(ContentService.MimeType.JSON);
+}
+</textarea>
                     </div>
                 </div>
             </div>
@@ -542,7 +673,8 @@
         const YEAR = 2027;
         const STORAGE_KEY = 'timeline_agenda_2027_permanent_v1';
         const GAS_URL_KEY = 'timeline_agenda_2027_gas_url';
-        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxfSOWAkMfjTdyXfI3SYW5qWLVspTVfsX-zabZKtTTdVedE6HtzP9-zxXcCpKqzFSeW/exec';
+        // Tempelkan URL Web App Google Apps Script Anda di bawah ini agar semua HP otomatis terhubung:
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzd-ipn4UOanyKCTwTq7u_BVcK6RpLjtGnMAQe-3OJjY1vmJQh2mFMdXO8rx3vXU6sC/exec';
         const ADMIN_PIN_KEY = 'timeline_agenda_2027_admin_pin';
         const DEFAULT_PIN = '2027';
 
@@ -602,22 +734,19 @@
         ];
 
         // --- App State ---
-        let currentMonth = 0; // 0 = Januari, 11 = Desember
+        let currentMonth = 0;
         let events = [];
         let isAdmin = false;
 
-        // Menggabungkan hari libur nasional permanen dengan data agenda lain tanpa duplikasi ID
         function mergePermanentEvents(list) {
             const safeList = Array.isArray(list) ? list : [];
             const byId = new Map();
 
-            // Masukkan data yang ada terlebih dahulu
             safeList.forEach(ev => {
                 if (!ev || !ev.id) return;
-                byId.set(ev.id, { ...ev });
+                byId.set(ev.id, { ...ev, status: ev.status || 'approved' });
             });
 
-            // Pastikan seluruh hari libur nasional permanen selalu ada & berstatus approved
             DEFAULT_EVENTS.forEach(nat => {
                 const existing = byId.get(nat.id);
                 byId.set(nat.id, {
@@ -635,12 +764,15 @@
         document.addEventListener('DOMContentLoaded', () => {
             loadData();
             updateRoleUI();
+            updateSyncBanner();
             lucide.createIcons();
             renderAll();
-            // Auto-sync dari Google Sheets saat halaman dibuka di GitHub Pages
+
             const activeGasUrl = getActiveGasUrl();
             if (activeGasUrl) {
                 syncFromGAS(true);
+                // Auto-refresh tiap 25 detik agar HP Admin cepat melihat pengajuan baru
+                setInterval(() => syncFromGAS(true), 25000);
             }
         });
 
@@ -648,15 +780,31 @@
             return (localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL || '').trim();
         }
 
+        function updateSyncBanner() {
+            const gasUrl = getActiveGasUrl();
+            const banner = document.getElementById('cloud-warning-banner');
+            const syncBtn = document.getElementById('btn-sync-now');
+            const statusText = document.getElementById('sync-status-text');
+
+            if (gasUrl) {
+                banner.classList.add('hidden');
+                syncBtn.classList.remove('hidden');
+                statusText.textContent = 'Terhubung Google Sheets (Sinkron Lintas HP)';
+            } else {
+                banner.classList.remove('hidden');
+                syncBtn.classList.add('hidden');
+                statusText.textContent = 'Mode Lokal (Belum terhubung Google Sheets)';
+            }
+        }
+
         function loadData() {
             try {
                 const stored = localStorage.getItem(STORAGE_KEY);
                 if (stored) {
-                    const parsed = JSON.parse(stored);
-                    events = mergePermanentEvents(parsed);
+                    events = mergePermanentEvents(JSON.parse(stored));
                 } else {
                     events = mergePermanentEvents([]);
-                    saveData();
+                    saveLocalOnly();
                 }
             } catch (e) {
                 events = mergePermanentEvents([]);
@@ -668,15 +816,22 @@
             }
         }
 
-        function saveData() {
+        function saveLocalOnly() {
             events = mergePermanentEvents(events);
             localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+        }
+
+        function saveData(autoSyncCloud = true) {
+            saveLocalOnly();
+            if (autoSyncCloud && getActiveGasUrl()) {
+                pushToGAS(true);
+            }
         }
 
         function resetSampleData() {
             if (!isAdmin) return showToast('Hanya Admin yang dapat mengosongkan data.', 'error');
             events = mergePermanentEvents([]);
-            saveData();
+            saveData(true);
             renderAll();
             showToast('Agenda dikosongkan; Hari Libur Nasional tetap dipertahankan.', 'info');
         }
@@ -690,6 +845,14 @@
             return events.filter(ev => ev.status === 'pending');
         }
 
+        function getCalendarEvents() {
+            if (!isAdmin) return events.filter(ev => ev.status !== 'rejected');
+            const mode = document.getElementById('calendar-status-filter')?.value || 'approved';
+            if (mode === 'pending') return getPendingEvents();
+            if (mode === 'all') return events.filter(ev => ev.status !== 'rejected');
+            return getApprovedEvents();
+        }
+
         function updateRoleUI() {
             const adminLabel = document.getElementById('admin-btn-label');
             const adminBtn = document.getElementById('btn-admin-toggle');
@@ -697,6 +860,7 @@
             const scriptBtn = document.getElementById('btn-script-config');
             const resetBtn = document.getElementById('btn-reset-all');
             const addLabel = document.getElementById('add-btn-label');
+            const calStatusFilter = document.getElementById('calendar-status-filter');
             const pendingCount = getPendingEvents().length;
             const pendingBadge = document.getElementById('pending-badge');
 
@@ -708,6 +872,7 @@
                 scriptBtn.classList.remove('hidden');
                 scriptBtn.classList.add('inline-flex');
                 resetBtn.classList.remove('hidden');
+                if (calStatusFilter) calStatusFilter.classList.remove('hidden');
                 addLabel.innerHTML = `Tambah <span class="hidden sm:inline">Kegiatan</span>`;
             } else {
                 adminLabel.textContent = 'Mode Staff';
@@ -717,6 +882,10 @@
                 scriptBtn.classList.add('hidden');
                 scriptBtn.classList.remove('inline-flex');
                 resetBtn.classList.add('hidden');
+                if (calStatusFilter) {
+                    calStatusFilter.value = 'approved';
+                    calStatusFilter.classList.add('hidden');
+                }
                 addLabel.innerHTML = `Ajukan <span class="hidden sm:inline">Kegiatan</span>`;
             }
 
@@ -751,18 +920,45 @@
             modal.classList.remove('flex');
         }
 
-        function loginAdmin(e) {
+        async function loginAdmin(e) {
             e.preventDefault();
             const inputPin = document.getElementById('admin-pin-input').value;
+            if (getActiveGasUrl()) {
+                await syncFromGAS(true);
+            }
             const savedPin = localStorage.getItem(ADMIN_PIN_KEY) || DEFAULT_PIN;
             if (inputPin === savedPin) {
                 isAdmin = true;
                 closeAdminAuthModal();
                 updateRoleUI();
                 renderAll();
-                showToast('Berhasil masuk sebagai Admin / Manajemen!', 'success');
+                showToast('Berhasil masuk sebagai Admin! Data disinkronkan.', 'success');
             } else {
                 showToast('PIN Admin salah!', 'error');
+            }
+        }
+
+        function logoutAdmin() {
+            isAdmin = false;
+            closeAdminAuthModal();
+            updateRoleUI();
+            renderAll();
+            showToast('Anda keluar dari Mode Admin.', 'info');
+        }
+
+        async function changeAdminPin(e) {
+            e.preventDefault();
+            if (!isAdmin) return showToast('Hanya Admin yang dapat mengubah PIN.', 'error');
+            const newPin = document.getElementById('new-pin-input').value.trim();
+            if (newPin.length < 4) return showToast('PIN minimal 4 karakter.', 'error');
+            localStorage.setItem(ADMIN_PIN_KEY, newPin);
+            document.getElementById('new-pin-input').value = '';
+
+            if (getActiveGasUrl()) {
+                await pushPinToGAS(newPin);
+                showToast('PIN Admin diperbarui & disinkronkan ke semua perangkat!', 'success');
+            } else {
+                showToast('PIN tersimpan lokal saja (belum terhubung Google Sheets).', 'info');
             }
         }
 
@@ -842,10 +1038,10 @@
             const idx = events.findIndex(e => e.id === id);
             if (idx !== -1) {
                 events[idx].status = 'approved';
-                saveData();
+                saveData(true);
                 renderAll();
                 openApprovalModal();
-                showToast('Agenda disetujui dan kini tampil di kalender!', 'success');
+                showToast('Agenda disetujui & disinkronkan ke kalender!', 'success');
             }
         }
 
@@ -854,16 +1050,17 @@
             const idx = events.findIndex(e => e.id === id);
             if (idx !== -1) {
                 events[idx].status = 'rejected';
-                saveData();
+                saveData(true);
                 renderAll();
                 openApprovalModal();
-                showToast('Agenda ditolak (tidak ditampilkan di kalender).', 'info');
+                showToast('Agenda ditolak & disinkronkan.', 'info');
             }
         }
 
         // --- Rendering Functions ---
         function renderAll() {
             updateRoleUI();
+            updateSyncBanner();
             renderMonthsList();
             renderCalendar();
             renderSummary();
@@ -887,19 +1084,20 @@
             container.innerHTML = '';
 
             const approved = getApprovedEvents();
-            document.getElementById('total-year-badge').textContent = `${approved.length} Total`;
+            const yearCount = approved.filter(e => e.date && e.date.startsWith(`${YEAR}-`)).length;
+            document.getElementById('total-year-badge').textContent = `${yearCount} Total`;
 
             MONTH_NAMES.forEach((name, idx) => {
-                const monthPrefix = `${YEAR}-${String(idx + 1).padStart(2, '0')}`;
-                const count = approved.filter(ev => ev.date && ev.date.startsWith(monthPrefix)).length;
+                const prefix = `${YEAR}-${String(idx + 1).padStart(2, '0')}`;
+                const count = approved.filter(e => e.date && e.date.startsWith(prefix)).length;
                 const isActive = idx === currentMonth;
 
                 const btn = document.createElement('button');
                 btn.onclick = () => selectMonth(idx);
-                btn.className = `w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all duration-150 ${
+                btn.className = `w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition ${
                     isActive
                         ? 'month-active text-white font-semibold'
-                        : 'border-transparent hover:bg-slate-800/80 text-slate-400 hover:text-slate-100'
+                        : 'bg-slate-850/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/70 hover:border-slate-700'
                 }`;
 
                 btn.innerHTML = `
@@ -921,39 +1119,38 @@
             const grid = document.getElementById('calendar-grid');
             grid.innerHTML = '';
 
-            // Calculate first day of the month (Monday = 0, Sunday = 6)
             const firstDayObj = new Date(YEAR, currentMonth, 1);
             const startOffset = (firstDayObj.getDay() + 6) % 7;
             const daysInMonth = new Date(YEAR, currentMonth + 1, 0).getDate();
 
-            // Empty cells before day 1 (compact height)
             for (let i = 0; i < startOffset; i++) {
                 const emptyCell = document.createElement('div');
                 emptyCell.className = 'h-full min-h-[52px] sm:min-h-[64px] rounded-lg bg-slate-950/40 border border-slate-800/40';
                 grid.appendChild(emptyCell);
             }
 
-            // Day cells (compact & view-only click)
-            const approved = getApprovedEvents();
+            const calEvents = getCalendarEvents();
             for (let day = 1; day <= daysInMonth; day++) {
                 const dateStr = `${YEAR}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 const dayObj = new Date(YEAR, currentMonth, day);
                 const isSunday = dayObj.getDay() === 0;
-                const dayEvents = approved
+                const dayEvents = calEvents
                     .filter(ev => ev.date === dateStr)
                     .sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
 
                 const hasHoliday = dayEvents.some(ev => ev.category === 'libur');
+                const hasPending = dayEvents.some(ev => ev.status === 'pending');
 
                 const cell = document.createElement('div');
                 cell.onclick = () => openDetailModal(dateStr);
                 cell.className = `group relative h-full min-h-[52px] sm:min-h-[64px] rounded-lg p-1.5 border transition cursor-pointer flex flex-col ${
-                    hasHoliday
-                        ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-400/60'
-                        : 'bg-slate-850/70 border-slate-800/90 hover:border-teal-400/60 hover:bg-slate-800/70'
+                    hasPending
+                        ? 'bg-amber-950/20 border-amber-500/40 hover:border-amber-400/70'
+                        : hasHoliday
+                            ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-400/60'
+                            : 'bg-slate-850/70 border-slate-800/90 hover:border-teal-400/60 hover:bg-slate-800/70'
                 }`;
 
-                // Date Header inside cell
                 let html = `
                     <div class="flex items-center justify-between mb-0.5">
                         <span class="text-xs font-bold leading-none ${
@@ -963,14 +1160,17 @@
                     </div>
                 `;
 
-                // Event chips (desktop) & dots (mobile)
                 if (dayEvents.length > 0) {
                     html += `<div class="space-y-0.5 flex-1 hidden sm:block overflow-hidden">`;
                     dayEvents.slice(0, 2).forEach(ev => {
                         const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+                        const isPendingEv = ev.status === 'pending';
+                        const chipStyle = isPendingEv
+                            ? 'bg-amber-500/15 text-amber-200 border border-dashed border-amber-400/60'
+                            : cfg.chipClass;
                         html += `
-                            <div class="px-1 py-0.5 rounded text-[9px] leading-tight font-medium truncate ${cfg.chipClass}" title="${escapeHtml(ev.title)}">
-                                ${escapeHtml(ev.title)}
+                            <div class="px-1 py-0.5 rounded text-[9px] leading-tight font-medium truncate ${chipStyle}" title="${escapeHtml(ev.title)}">
+                                ${isPendingEv ? '⏳ ' : ''}${escapeHtml(ev.title)}
                             </div>
                         `;
                     });
@@ -979,7 +1179,6 @@
                     }
                     html += `</div>`;
 
-                    // Dots for mobile
                     html += `<div class="flex sm:hidden flex-wrap gap-1 mt-auto">`;
                     dayEvents.slice(0, 4).forEach(ev => {
                         const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
@@ -1007,14 +1206,19 @@
                 .filter(ev => ev.date && ev.date.startsWith(monthPrefix))
                 .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '00:00').localeCompare(b.time || '00:00'));
 
-            // Update stats for the whole month
+            const pendingMonthEvents = !isAdmin
+                ? getPendingEvents().filter(ev => ev.date && ev.date.startsWith(monthPrefix))
+                : [];
+
             document.getElementById('stat-total').textContent = monthEvents.length;
             document.getElementById('stat-libur').textContent = monthEvents.filter(e => e.category === 'libur').length;
             document.getElementById('stat-kerja').textContent = monthEvents.filter(e => e.category === 'kerja').length;
             document.getElementById('stat-deadline').textContent = monthEvents.filter(e => e.category === 'deadline').length;
 
-            // Filtered list for table
-            const filtered = filterCat === 'all' ? monthEvents : monthEvents.filter(e => e.category === filterCat);
+            const combinedMonthEvents = [...monthEvents, ...pendingMonthEvents]
+                .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+            const filtered = filterCat === 'all' ? combinedMonthEvents : combinedMonthEvents.filter(e => e.category === filterCat);
             const tbody = document.getElementById('summary-table-body');
             const emptyState = document.getElementById('summary-empty');
 
@@ -1031,9 +1235,10 @@
                 const [y, m, d] = ev.date.split('-').map(Number);
                 const dayName = DAY_NAMES[new Date(y, m - 1, d).getDay()];
                 const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+                const isPendingEv = ev.status === 'pending';
 
                 const tr = document.createElement('tr');
-                tr.className = 'hover:bg-slate-800/40 transition group';
+                tr.className = `transition group ${isPendingEv ? 'bg-amber-500/5 hover:bg-amber-500/10' : 'hover:bg-slate-800/40'}`;
                 tr.innerHTML = `
                     <td class="py-3.5 px-4 whitespace-nowrap">
                         <div class="font-semibold text-white print-text-dark">${d} ${monthName}</div>
@@ -1043,10 +1248,13 @@
                         ${ev.time ? ev.time : '<span class="text-slate-500">Seharian</span>'}
                     </td>
                     <td class="py-3.5 px-4 whitespace-nowrap">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.badgeClass}">
-                            <span class="w-1.5 h-1.5 rounded-full ${cfg.dotClass}"></span>
-                            ${cfg.label}
-                        </span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.badgeClass}">
+                                <span class="w-1.5 h-1.5 rounded-full ${cfg.dotClass}"></span>
+                                ${cfg.label}
+                            </span>
+                            ${isPendingEv ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">⏳ Menunggu</span>` : ''}
+                        </div>
                     </td>
                     <td class="py-3.5 px-4">
                         <div class="font-medium text-slate-100 print-text-dark">${escapeHtml(ev.title)}</div>
@@ -1061,7 +1269,7 @@
                             <button onclick="deleteEvent('${ev.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition" title="Hapus">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
                             </button>
-                        </div>` : `<span class="text-[11px] text-slate-600">Terkunci</span>`}
+                        </div>` : `<span class="text-[11px] text-slate-600">${isPendingEv ? 'Pending' : 'Terkunci'}</span>`}
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -1089,7 +1297,7 @@
                 deleteBtn.classList.remove('hidden');
                 deleteBtn.classList.add('inline-flex');
             } else {
-                titleEl.innerHTML = `<i data-lucide="calendar-plus" class="w-5 h-5 text-teal-400"></i> Tambah Kegiatan`;
+                titleEl.innerHTML = `<i data-lucide="calendar-plus" class="w-5 h-5 text-teal-400"></i> ${isAdmin ? 'Tambah Kegiatan' : 'Ajukan Kegiatan'}`;
                 document.getElementById('ev-id').value = '';
                 document.getElementById('ev-date').value = prefillDate || `${YEAR}-${String(currentMonth + 1).padStart(2, '0')}-01`;
                 document.getElementById('ev-time').value = '';
@@ -1128,106 +1336,91 @@
                 const idx = events.findIndex(ev => ev.id === id);
                 if (idx !== -1) {
                     const existingStatus = events[idx].status || 'approved';
-                    events[idx] = { id, date, time, title, category, note, status: existingStatus };
+                    const isPerm = Boolean(events[idx].permanent || String(id).startsWith('nat-2027-'));
+                    events[idx] = { id, date, time, title, category, note, status: existingStatus, permanent: isPerm };
                     showToast('Jadwal berhasil diperbarui!', 'success');
                 }
             } else {
                 const newId = 'ev-' + Date.now();
                 const status = isAdmin ? 'approved' : 'pending';
-                events.push({ id: newId, date, time, title, category, note, status });
+                const newEvent = { id: newId, date, time, title, category, note, status, permanent: false };
+                events.push(newEvent);
                 if (isAdmin) {
-                    showToast('Kegiatan baru berhasil ditambahkan & langsung tampil!', 'success');
+                    saveData(true);
+                    showToast('Kegiatan baru ditambahkan & disinkronkan!', 'success');
+                } else if (getActiveGasUrl()) {
+                    saveLocalOnly();
+                    submitPendingToGAS(newEvent);
+                    showToast('Pengajuan terkirim ke Google Sheets! Menunggu persetujuan Admin.', 'info');
                 } else {
-                    showToast('Pengajuan terkirim! Menunggu persetujuan Manajemen untuk tampil.', 'info');
+                    saveLocalOnly();
+                    showToast('Pengajuan tersimpan lokal saja (belum terhubung Google Sheets).', 'error');
                 }
+                const savedMonth = parseInt(date.split('-')[1], 10) - 1;
+                if (!isNaN(savedMonth) && savedMonth >= 0 && savedMonth <= 11) {
+                    currentMonth = savedMonth;
+                }
+                closeEventModal();
+                renderAll();
+                return;
             }
 
-            // Switch view to the month of the saved event
-            const savedMonth = parseInt(date.split('-')[1], 10) - 1;
-            if (!isNaN(savedMonth) && savedMonth >= 0 && savedMonth <= 11) {
-                currentMonth = savedMonth;
-            }
-
-            saveData();
+            saveData(true);
             closeEventModal();
             renderAll();
         }
 
         function deleteEvent(id) {
             if (!isAdmin) return showToast('Hanya Admin yang dapat menghapus kegiatan.', 'error');
-            const target = events.find(ev => ev.id === id);
+            const target = events.find(e => e.id === id);
             if (target && (target.permanent || String(id).startsWith('nat-2027-'))) {
                 return showToast('Hari Libur Nasional bersifat permanen dan tidak bisa dihapus.', 'error');
             }
-            events = events.filter(ev => ev.id !== id);
-            saveData();
+            events = events.filter(e => e.id !== id);
+            saveData(true);
             renderAll();
-            showToast('Kegiatan telah dihapus.', 'info');
+            showToast('Kegiatan dihapus & disinkronkan.', 'info');
         }
 
         function deleteCurrentEvent() {
             const id = document.getElementById('ev-id').value;
-            if (id) {
-                deleteEvent(id);
-                closeEventModal();
-            }
+            if (!id) return;
+            deleteEvent(id);
+            closeEventModal();
         }
 
-        // --- Modal: Rincian Tanggal (View-Only) ---
+        // --- Modal: Detail Tanggal (View-Only) ---
         function openDetailModal(dateStr) {
             const [y, m, d] = dateStr.split('-').map(Number);
-            const dateObj = new Date(y, m - 1, d);
-            const dayName = DAY_NAMES[dateObj.getDay()];
-
-            document.getElementById('detail-modal-date').innerHTML = `
-                <i data-lucide="calendar" class="w-4 h-4 text-teal-400"></i>
-                ${d} ${MONTH_NAMES[m - 1]} ${y}
-            `;
-            document.getElementById('detail-modal-day').textContent = dayName;
-
-            const dayEvents = getApprovedEvents()
+            const dayName = DAY_NAMES[new Date(y, m - 1, d).getDay()];
+            const dayEvents = getCalendarEvents()
                 .filter(ev => ev.date === dateStr)
                 .sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
 
-            const body = document.getElementById('detail-modal-body');
-            const countEl = document.getElementById('detail-modal-count');
-            countEl.textContent = `${dayEvents.length} kegiatan`;
+            document.getElementById('detail-modal-date').innerHTML = `<i data-lucide="calendar" class="w-4 h-4 text-teal-400"></i> ${d} ${MONTH_NAMES[m - 1]} ${y}`;
+            document.getElementById('detail-modal-day').textContent = dayName;
+            document.getElementById('detail-modal-count').textContent = `${dayEvents.length} kegiatan`;
 
+            const body = document.getElementById('detail-modal-body');
             if (dayEvents.length === 0) {
-                body.innerHTML = `
-                    <div class="py-8 text-center">
-                        <div class="w-12 h-12 rounded-xl bg-slate-800/80 text-slate-500 flex items-center justify-center mx-auto mb-3">
-                            <i data-lucide="calendar-off" class="w-6 h-6"></i>
-                        </div>
-                        <p class="text-sm font-medium text-slate-300">Tidak ada kegiatan</p>
-                        <p class="text-xs text-slate-500 mt-1">Gunakan tombol <strong class="text-teal-400">+ Tambah Kegiatan</strong> di atas jika ingin menambahkan jadwal.</p>
-                    </div>
-                `;
+                body.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">Tidak ada agenda pada tanggal ini.</p>`;
             } else {
                 body.innerHTML = dayEvents.map(ev => {
                     const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+                    const isPendingEv = ev.status === 'pending';
                     return `
-                        <div class="p-3.5 rounded-xl bg-slate-850 border border-slate-800 space-y-2">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0">
-                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium border ${cfg.badgeClass} mb-1.5">
-                                        <span class="w-1.5 h-1.5 rounded-full ${cfg.dotClass}"></span>
-                                        ${cfg.label}
+                        <div class="p-3.5 rounded-xl bg-slate-850 border ${isPendingEv ? 'border-amber-500/40' : 'border-slate-800'} space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${cfg.badgeClass}">
+                                        <span class="w-1.5 h-1.5 rounded-full ${cfg.dotClass}"></span> ${cfg.label}
                                     </span>
-                                    <h4 class="text-sm font-semibold text-white break-words">${escapeHtml(ev.title)}</h4>
+                                    ${isPendingEv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">⏳ Menunggu</span>` : ''}
                                 </div>
-                                ${isAdmin ? `
-                                <div class="flex items-center gap-1 shrink-0">
-                                    <button onclick="closeDetailModal(); openEventModal('${ev.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition" title="Edit">
-                                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                                    </button>
-                                    <button onclick="deleteEventFromDetail('${ev.id}', '${dateStr}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition" title="Hapus">
-                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                                    </button>
-                                </div>` : ''}
+                                <span class="text-xs font-mono text-slate-400">${ev.time || 'Seharian'}</span>
                             </div>
-                            ${ev.time ? `<p class="text-xs font-mono text-slate-400 flex items-center gap-1.5"><i data-lucide="clock" class="w-3 h-3"></i> ${ev.time}</p>` : ''}
-                            ${ev.note ? `<p class="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">${escapeHtml(ev.note)}</p>` : ''}
+                            <div class="text-sm font-semibold text-white">${escapeHtml(ev.title)}</div>
+                            ${ev.note ? `<p class="text-xs text-slate-400">${escapeHtml(ev.note)}</p>` : ''}
                         </div>
                     `;
                 }).join('');
@@ -1245,23 +1438,12 @@
             modal.classList.remove('flex');
         }
 
-        function deleteEventFromDetail(id, dateStr) {
-            if (!isAdmin) return showToast('Hanya Admin yang dapat menghapus kegiatan.', 'error');
-            const target = events.find(ev => ev.id === id);
-            if (target && (target.permanent || String(id).startsWith('nat-2027-'))) {
-                return showToast('Hari Libur Nasional bersifat permanen dan tidak bisa dihapus.', 'error');
-            }
-            events = events.filter(ev => ev.id !== id);
-            saveData();
-            renderAll();
-            openDetailModal(dateStr);
-            showToast('Kegiatan telah dihapus.', 'info');
-        }
-
-        // --- Modal: Script / Data Sync ---
+        // --- Modal: Script / JSON / GAS ---
         function openScriptModal() {
-            if (!isAdmin) return showToast('Hanya Admin yang dapat mengakses konfigurasi skrip.', 'error');
+            if (!isAdmin) return showToast('Hanya Admin yang dapat membuka Konfigurasi Skrip.', 'error');
             document.getElementById('json-script-input').value = JSON.stringify(events, null, 2);
+            document.getElementById('gas-url-input').value = getActiveGasUrl();
+            switchScriptTab('json');
             const modal = document.getElementById('script-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -1275,34 +1457,34 @@
         }
 
         function switchScriptTab(tab) {
-            const jsonTab = document.getElementById('tab-json');
-            const gasTab = document.getElementById('tab-gas');
             const jsonBtn = document.getElementById('tab-json-btn');
             const gasBtn = document.getElementById('tab-gas-btn');
+            const jsonTab = document.getElementById('tab-json');
+            const gasTab = document.getElementById('tab-gas');
 
             if (tab === 'json') {
-                jsonTab.classList.remove('hidden');
-                gasTab.classList.add('hidden');
                 jsonBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition';
                 gasBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
+                jsonTab.classList.remove('hidden');
+                gasTab.classList.add('hidden');
             } else {
-                jsonTab.classList.add('hidden');
-                gasTab.classList.remove('hidden');
+                gasBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-cyan-400 text-cyan-400 transition';
                 jsonBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
-                gasBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition';
+                gasTab.classList.remove('hidden');
+                jsonTab.classList.add('hidden');
             }
         }
 
         function applyJsonScript() {
-            const raw = document.getElementById('json-script-input').value.trim();
+            if (!isAdmin) return showToast('Hanya Admin yang dapat menerapkan JSON.', 'error');
             try {
-                const parsed = JSON.parse(raw);
-                if (!Array.isArray(parsed)) throw new Error('Data harus berupa array JSON.');
+                const parsed = JSON.parse(document.getElementById('json-script-input').value);
+                if (!Array.isArray(parsed)) throw new Error('Harus berupa array JSON.');
                 events = mergePermanentEvents(parsed);
-                saveData();
+                saveData(true);
                 renderAll();
                 closeScriptModal();
-                showToast(`Berhasil menerapkan ${events.length} data (termasuk libur nasional permanen)!`, 'success');
+                showToast('Data JSON berhasil diterapkan!', 'success');
             } catch (err) {
                 showToast('JSON tidak valid: ' + err.message, 'error');
             }
@@ -1315,45 +1497,79 @@
                 return;
             }
             localStorage.setItem(GAS_URL_KEY, url);
+            updateSyncBanner();
 
             try {
-                if (!isSilent) showToast('Menarik data dari Google Sheets...', 'info');
-                const res = await fetch(url);
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    events = mergePermanentEvents(data);
-                    saveData();
-                    renderAll();
-                    if (!isSilent) {
-                        closeScriptModal();
-                        showToast(`Berhasil menarik ${events.length} data dari Google Apps Script!`, 'success');
-                    }
-                } else {
-                    throw new Error('Format data tidak valid.');
+                if (!isSilent) showToast('Mengambil data dari Google Sheets...', 'info');
+                const res = await fetch(url, { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const payload = await res.json();
+                const data = Array.isArray(payload) ? payload : (payload && Array.isArray(payload.events) ? payload.events : null);
+                if (!data) throw new Error('Format data tidak valid.');
+
+                if (payload && !Array.isArray(payload) && payload.adminPin) {
+                    localStorage.setItem(ADMIN_PIN_KEY, String(payload.adminPin));
                 }
+
+                events = mergePermanentEvents(data);
+                saveLocalOnly();
+                renderAll();
+                if (!isSilent) showToast('Data berhasil disinkronkan dari Google Sheets!', 'success');
             } catch (err) {
-                if (!isSilent) {
-                    showToast('Gagal terhubung ke GAS. Pastikan Web App di-deploy untuk "Anyone".', 'error');
-                }
+                if (!isSilent) showToast('Gagal menarik data: ' + err.message, 'error');
             }
         }
 
-        async function pushToGAS() {
-            const url = (document.getElementById('gas-url-input').value || getActiveGasUrl()).trim();
-            if (!url) return showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'error');
-            localStorage.setItem(GAS_URL_KEY, url);
-
+        async function pushPinToGAS(pin) {
+            const url = getActiveGasUrl();
+            if (!url) return;
             try {
-                showToast('Mengirim data ke Google Sheets...', 'info');
                 await fetch(url, {
                     method: 'POST',
                     mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(events)
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'setPin', pin: String(pin) })
                 });
-                showToast('Data berhasil dikirim ke Google Apps Script!', 'success');
             } catch (err) {
-                showToast('Gagal mengirim data: ' + err.message, 'error');
+                // Gagal kirim diam-diam; tetap ada di lokal
+            }
+        }
+
+        async function pushToGAS(isSilent = false) {
+            const url = (document.getElementById('gas-url-input').value || getActiveGasUrl()).trim();
+            if (!url) {
+                if (!isSilent) showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'error');
+                return;
+            }
+            localStorage.setItem(GAS_URL_KEY, url);
+            updateSyncBanner();
+
+            try {
+                if (!isSilent) showToast('Mengirim data ke Google Sheets...', 'info');
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'sync', events })
+                });
+                if (!isSilent) showToast('Data berhasil dikirim ke Google Sheets!', 'success');
+            } catch (err) {
+                if (!isSilent) showToast('Gagal mengirim data: ' + err.message, 'error');
+            }
+        }
+
+        async function submitPendingToGAS(ev) {
+            const url = getActiveGasUrl();
+            if (!url) return;
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'submit', event: ev })
+                });
+            } catch (err) {
+                // Gagal kirim diam-diam; tetap ada di lokal
             }
         }
 
