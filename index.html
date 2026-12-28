@@ -116,10 +116,10 @@
     <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         
         <!-- Top Grid: 2 Columns (Left: Months List, Right: Calendar Preview) -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             
             <!-- Panel Kiri: Daftar Bulan 2027 -->
-            <aside class="lg:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl no-print">
+            <aside class="lg:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl no-print flex flex-col">
                 <div class="flex items-center justify-between mb-3 px-1">
                     <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
                         <i data-lucide="layers" class="w-3.5 h-3.5 text-teal-400"></i>
@@ -130,15 +130,15 @@
                     </span>
                 </div>
                 <!-- Grid on mobile/tablet, vertical list on desktop -->
-                <div id="months-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2">
+                <div id="months-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2 flex-1">
                     <!-- Populated via JS -->
                 </div>
             </aside>
 
             <!-- Panel Kanan: Preview Kalender Bulanan -->
-            <section class="lg:col-span-9 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl print-card">
+            <section class="lg:col-span-9 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl print-card flex flex-col">
                 <!-- Calendar Header -->
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-4 border-b border-slate-800/80">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-800/80 shrink-0">
                     <div class="flex items-center gap-3">
                         <button onclick="navigateMonth(-1)" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition active:scale-95 no-print" title="Bulan Sebelumnya">
                             <i data-lucide="chevron-left" class="w-4 h-4"></i>
@@ -169,7 +169,7 @@
                 </div>
 
                 <!-- Day Headers (Senin - Minggu) -->
-                <div class="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center">
+                <div class="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center shrink-0">
                     <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sen</div>
                     <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sel</div>
                     <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Rab</div>
@@ -180,10 +180,10 @@
                 </div>
 
                 <!-- Calendar Days Grid -->
-                <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5">
+                <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 auto-rows-fr">
                     <!-- Populated via JS -->
                 </div>
-                <p class="text-[11px] text-slate-500 mt-3 flex items-center gap-1.5 no-print">
+                <p class="text-[11px] text-slate-500 mt-3 flex items-center gap-1.5 no-print shrink-0">
                     <i data-lucide="info" class="w-3.5 h-3.5"></i>
                     Klik pada kotak tanggal untuk melihat rincian kegiatan. Untuk menambah acara baru, gunakan tombol <strong>+ Tambah Kegiatan</strong> di atas.
                 </p>
@@ -911,7 +911,7 @@ function doPost(e) {
             // Empty cells before day 1 (compact height)
             for (let i = 0; i < startOffset; i++) {
                 const emptyCell = document.createElement('div');
-                emptyCell.className = 'min-h-[52px] sm:min-h-[64px] rounded-lg bg-slate-950/40 border border-slate-800/40';
+                emptyCell.className = 'h-full min-h-[52px] sm:min-h-[64px] rounded-lg bg-slate-950/40 border border-slate-800/40';
                 grid.appendChild(emptyCell);
             }
 
@@ -929,7 +929,7 @@ function doPost(e) {
 
                 const cell = document.createElement('div');
                 cell.onclick = () => openDetailModal(dateStr);
-                cell.className = `group relative min-h-[52px] sm:min-h-[64px] rounded-lg p-1.5 border transition cursor-pointer flex flex-col ${
+                cell.className = `group relative h-full min-h-[52px] sm:min-h-[64px] rounded-lg p-1.5 border transition cursor-pointer flex flex-col ${
                     hasHoliday
                         ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-400/60'
                         : 'bg-slate-850/70 border-slate-800/90 hover:border-teal-400/60 hover:bg-slate-800/70'
