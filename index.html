@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timeline Kerja & Agenda 2027</title>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #0d9488;
+        }
+        /* Subtle glowing active month */
+        .month-active {
+            background: linear-gradient(90deg, rgba(20, 184, 166, 0.16) 0%, rgba(15, 23, 42, 0.4) 100%);
+            border-color: rgba(45, 212, 191, 0.65);
+            box-shadow: 0 0 18px -4px rgba(20, 184, 166, 0.28);
+        }
+        /* Print Styles */
+        @media print {
+            body { background: #ffffff !important; color: #0f172a !important; }
+            .no-print { display: none !important; }
+            .print-card { border: 1px solid #cbd5e1 !important; background: #fff !important; color: #0f172a !important; }
+            .print-text-dark { color: #0f172a !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-teal-500/30 selection:text-teal-200">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header / Top Bar -->
+    <header class="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80 no-print">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-3">
+            <!-- Brand Title -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-blue-600 flex items-center justify-center shadow-lg shadow-teal-500/20 shrink-0">
+                    <i data-lucide="calendar-days" class="w-5 h-5 text-slate-950"></i>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-base sm:text-xl font-bold tracking-tight text-white truncate">
+                        Timeline Kerja & Agenda <span class="text-teal-400">2027</span>
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">Manajemen jadwal tahunan, libur nasional, dan rangkuman kegiatan</p>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <!-- Role / Admin Mode Button -->
+                <button id="btn-admin-toggle" onclick="openAdminAuthModal()" class="inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-300 text-xs sm:text-sm font-medium transition active:scale-95" title="Masuk Mode Admin / Manajemen">
+                    <i data-lucide="lock" class="w-4 h-4 text-amber-400"></i>
+                    <span id="admin-btn-label" class="hidden sm:inline">Mode Staff</span>
+                </button>
+                <!-- Approval Inbox (Admin Only) -->
+                <button id="btn-approval-inbox" onclick="openApprovalModal()" class="hidden items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-medium transition active:scale-95 relative" title="Persetujuan Acara">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Persetujuan</span>
+                    <span id="pending-badge" class="hidden px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-slate-950 leading-none">0</span>
+                </button>
+                <button id="btn-script-config" onclick="openScriptModal()" class="hidden items-center gap-2 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition active:scale-95" title="Konfigurasi Skrip & Sinkronisasi Data">
+                    <i data-lucide="code-2" class="w-4 h-4 text-cyan-400"></i>
+                    <span class="hidden md:inline">Konfigurasi Skrip</span>
+                </button>
+                <button onclick="window.print()" class="inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition active:scale-95" title="Cetak Rangkuman">
+                    <i data-lucide="printer" class="w-4 h-4 text-slate-300"></i>
+                </button>
+                <button onclick="openEventModal()" class="inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 font-semibold text-xs sm:text-sm shadow-lg shadow-teal-500/20 transition active:scale-95">
+                    <i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>
+                    <span id="add-btn-label">Ajukan <span class="hidden sm:inline">Kegiatan</span></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        
+        <!-- Top Grid: 2 Columns (Left: Months List, Right: Calendar Preview) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Panel Kiri: Daftar Bulan 2027 -->
+            <aside class="lg:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl no-print">
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                        <i data-lucide="layers" class="w-3.5 h-3.5 text-teal-400"></i>
+                        Bulan 2027
+                    </h2>
+                    <span id="total-year-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-teal-300 border border-slate-700/80">
+                        0 Total
+                    </span>
+                </div>
+                <!-- Grid on mobile/tablet, vertical list on desktop -->
+                <div id="months-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2">
+                    <!-- Populated via JS -->
+                </div>
+            </aside>
+
+            <!-- Panel Kanan: Preview Kalender Bulanan -->
+            <section class="lg:col-span-9 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl print-card">
+                <!-- Calendar Header -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-4 border-b border-slate-800/80">
+                    <div class="flex items-center gap-3">
+                        <button onclick="navigateMonth(-1)" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition active:scale-95 no-print" title="Bulan Sebelumnya">
+                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                        </button>
+                        <h2 id="calendar-month-title" class="text-xl sm:text-2xl font-bold text-white min-w-[180px] text-center sm:text-left print-text-dark">
+                            Januari 2027
+                        </h2>
+                        <button onclick="navigateMonth(1)" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition active:scale-95 no-print" title="Bulan Berikutnya">
+                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Category Legend -->
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> Kerja / Rapat
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span> Libur / Cuti
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Deadline
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span> Event
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Day Headers (Senin - Minggu) -->
+                <div class="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center">
+                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sen</div>
+                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sel</div>
+                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Rab</div>
+                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Kam</div>
+                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Jum</div>
+                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 py-1.5">Sab</div>
+                    <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-rose-400 py-1.5">Min</div>
+                </div>
+
+                <!-- Calendar Days Grid -->
+                <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5">
+                    <!-- Populated via JS -->
+                </div>
+                <p class="text-[11px] text-slate-500 mt-3 flex items-center gap-1.5 no-print">
+                    <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                    Klik pada kotak tanggal untuk melihat rincian kegiatan. Untuk menambah acara baru, gunakan tombol <strong>+ Tambah Kegiatan</strong> di atas.
+                </p>
+            </section>
+        </div>
+
+        <!-- Bagian Bawah: Rangkuman Kegiatan Bulan Terpilih -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl print-card">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                    <h2 id="summary-title" class="text-lg sm:text-xl font-bold text-white flex items-center gap-2.5 print-text-dark">
+                        <span class="w-1.5 h-6 rounded-full bg-teal-400 inline-block"></span>
+                        Rangkuman Kegiatan – Januari 2027
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-1">Daftar kronologis seluruh rencana kerja, libur, cuti, dan target di bulan terpilih.</p>
+                </div>
+
+                <!-- Filter Kategori -->
+                <div class="flex items-center gap-2 no-print">
+                    <select id="filter-category" onchange="renderSummary()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-teal-400">
+                        <option value="all">Semua Kategori</option>
+                        <option value="kerja">Kerja / Rapat</option>
+                        <option value="libur">Libur / Cuti</option>
+                        <option value="deadline">Deadline / Target</option>
+                        <option value="event">Event / Lainnya</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Statistik Singkat -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div class="bg-slate-850 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-400 font-medium">Total Kegiatan</p>
+                        <p id="stat-total" class="text-2xl font-bold text-white mt-1">0</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-400 flex items-center justify-center">
+                        <i data-lucide="calendar-check" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="bg-slate-850 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-400 font-medium">Hari Libur / Cuti</p>
+                        <p id="stat-libur" class="text-2xl font-bold text-rose-400 mt-1">0</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
+                        <i data-lucide="palmtree" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="bg-slate-850 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-400 font-medium">Rencana Kerja</p>
+                        <p id="stat-kerja" class="text-2xl font-bold text-cyan-400 mt-1">0</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
+                        <i data-lucide="briefcase" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="bg-slate-850 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-400 font-medium">Deadline / Target</p>
+                        <p id="stat-deadline" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                        <i data-lucide="flag" class="w-5 h-5"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Table / Chronological List -->
+            <div class="overflow-x-auto rounded-xl border border-slate-800/80">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-850 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4 font-semibold w-36">Tanggal & Hari</th>
+                            <th class="py-3 px-4 font-semibold w-24">Waktu</th>
+                            <th class="py-3 px-4 font-semibold w-32">Kategori</th>
+                            <th class="py-3 px-4 font-semibold">Judul & Catatan</th>
+                            <th class="py-3 px-4 font-semibold text-right w-24 no-print">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="summary-table-body" class="divide-y divide-slate-800/70 text-sm">
+                        <!-- Populated via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State -->
+            <div id="summary-empty" class="hidden py-12 text-center">
+                <div class="w-14 h-14 rounded-2xl bg-slate-800/80 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="calendar-off" class="w-7 h-7"></i>
+                </div>
+                <h3 class="text-base font-semibold text-slate-200">Belum ada kegiatan di bulan ini</h3>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1 mb-4">Tambahkan rencana kerja, jadwal rapat, atau hari libur baru sekarang.</p>
+                <button onclick="openEventModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-300 text-sm font-medium transition">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    Tambah Kegiatan
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 no-print">
+        <p>© 2027 Timeline Kerja & Agenda. Data tersimpan otomatis di browser (LocalStorage).</p>
+        <button id="btn-reset-all" onclick="resetSampleData()" class="hidden hover:text-rose-400 transition underline underline-offset-4">
+            Kosongkan Semua Data
+        </button>
+    </footer>
+
+    <!-- MODAL: Login Admin / Manajemen -->
+    <div id="admin-auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="shield" class="w-4 h-4 text-amber-400"></i>
+                    Akses Manajemen / Admin
+                </h3>
+                <button onclick="closeAdminAuthModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div id="admin-login-view" class="p-5 space-y-4">
+                <p class="text-xs text-slate-400 leading-relaxed">
+                    Masukkan <strong class="text-white">PIN Admin</strong> untuk membuka hak akses penuh (menyetujui acara, mengedit, menghapus, dan mengatur skrip).
+                </p>
+                <form onsubmit="loginAdmin(event)" class="space-y-3">
+                    <input type="password" id="admin-pin-input" required placeholder="Masukkan PIN (default: 2027)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white text-center tracking-widest focus:outline-none focus:border-amber-400">
+                    <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition">
+                        Masuk sebagai Admin
+                    </button>
+                </form>
+            </div>
+            <div id="admin-logged-view" class="hidden p-5 space-y-4">
+                <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+                    <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+                    <span>Anda sedang aktif di <strong>Mode Admin</strong>.</span>
+                </div>
+                <form onsubmit="changeAdminPin(event)" class="space-y-2.5 pt-2 border-t border-slate-800">
+                    <label class="block text-xs font-medium text-slate-400">Ubah PIN Admin (Opsional)</label>
+                    <input type="password" id="new-pin-input" required minlength="4" placeholder="PIN baru (min. 4 karakter)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-400">
+                    <button type="submit" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">
+                        Simpan PIN Baru
+                    </button>
+                </form>
+                <button onclick="logoutAdmin()" class="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition">
+                    Keluar dari Mode Admin
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Kotak Persetujuan Manajemen -->
+    <div id="approval-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0">
+                <div>
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <i data-lucide="shield-check" class="w-5 h-5 text-amber-400"></i>
+                        Persetujuan Agenda & Kegiatan
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Acara baru tidak akan tampil di kalender sebelum disetujui.</p>
+                </div>
+                <button onclick="closeApprovalModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="approval-list-body" class="p-5 overflow-y-auto space-y-3 flex-1">
+                <!-- Populated via JS -->
+            </div>
+            <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end shrink-0">
+                <button onclick="closeApprovalModal()" class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 1: Tambah / Edit Kegiatan -->
+    <div id="event-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800">
+                <h3 id="event-modal-title" class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="calendar-plus" class="w-5 h-5 text-teal-400"></i>
+                    Tambah Kegiatan
+                </h3>
+                <button onclick="closeEventModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="event-form" onsubmit="saveEvent(event)" class="p-6 space-y-4">
+                <input type="hidden" id="ev-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1.5">Tanggal *</label>
+                        <input type="date" id="ev-date" required min="2027-01-01" max="2027-12-31" class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-teal-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1.5">Waktu (Opsional)</label>
+                        <input type="time" id="ev-time" class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-teal-400">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1.5">Judul Kegiatan *</label>
+                    <input type="text" id="ev-title" required placeholder="Contoh: Rapat Evaluasi Q1 / Cuti Bersama" class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1.5">Kategori *</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="ev-category" value="kerja" class="peer hidden" checked>
+                            <div class="px-2 py-2 rounded-xl border border-slate-700 bg-slate-850 text-center text-xs font-medium text-slate-400 peer-checked:border-cyan-400 peer-checked:bg-cyan-500/15 peer-checked:text-cyan-300 transition">
+                                Kerja / Rapat
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="ev-category" value="libur" class="peer hidden">
+                            <div class="px-2 py-2 rounded-xl border border-slate-700 bg-slate-850 text-center text-xs font-medium text-slate-400 peer-checked:border-rose-400 peer-checked:bg-rose-500/15 peer-checked:text-rose-300 transition">
+                                Libur / Cuti
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="ev-category" value="deadline" class="peer hidden">
+                            <div class="px-2 py-2 rounded-xl border border-slate-700 bg-slate-850 text-center text-xs font-medium text-slate-400 peer-checked:border-amber-400 peer-checked:bg-amber-500/15 peer-checked:text-amber-300 transition">
+                                Deadline
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="ev-category" value="event" class="peer hidden">
+                            <div class="px-2 py-2 rounded-xl border border-slate-700 bg-slate-850 text-center text-xs font-medium text-slate-400 peer-checked:border-violet-400 peer-checked:bg-violet-500/15 peer-checked:text-violet-300 transition">
+                                Event
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1.5">Catatan / Deskripsi</label>
+                    <textarea id="ev-note" rows="3" placeholder="Tambahkan detail lokasi, link meeting, atau keterangan..." class="w-full bg-slate-850 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400 resize-none"></textarea>
+                </div>
+
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" id="btn-delete-ev" onclick="deleteCurrentEvent()" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        Hapus
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" onclick="closeEventModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition">
+                            Batal
+                        </button>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 font-semibold text-sm shadow-lg shadow-teal-500/20 transition">
+                            Simpan Jadwal
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Konfigurasi Skrip Kode / Sinkronisasi Data -->
+    <div id="script-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="code-2" class="w-5 h-5 text-cyan-400"></i>
+                    Input Skrip Kode & Sinkronisasi Data
+                </h3>
+                <button onclick="closeScriptModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex border-b border-slate-800 px-6 bg-slate-950/40 shrink-0">
+                <button id="tab-json-btn" onclick="switchScriptTab('json')" class="px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition">
+                    1. Input / Edit JSON Manual
+                </button>
+                <button id="tab-gas-btn" onclick="switchScriptTab('gas')" class="px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+                    2. Koneksi Google Apps Script
+                </button>
+            </div>
+
+            <!-- Tab Content Container -->
+            <div class="p-6 overflow-y-auto flex-1">
+                <!-- Tab 1: JSON Manual -->
+                <div id="tab-json" class="space-y-4">
+                    <p class="text-xs sm:text-sm text-slate-400">
+                        Paste atau edit array JSON jadwal tahun 2027 Anda di bawah ini. Format: <code class="text-cyan-300 font-mono text-xs">[{ "id", "date", "time", "title", "category", "note" }]</code>.
+                    </p>
+                    <textarea id="json-script-input" spellcheck="false" rows="12" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-4 font-mono text-xs text-teal-300 focus:outline-none focus:border-teal-400 leading-relaxed"></textarea>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <button onclick="copyTextFromId('json-script-input', 'Skrip JSON berhasil disalin!')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                            Salin Skrip JSON
+                        </button>
+                        <button onclick="applyJsonScript()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 font-semibold text-xs sm:text-sm shadow-lg shadow-teal-500/20 transition">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            Terapkan Data ke Kalender
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Google Apps Script -->
+                <div id="tab-gas" class="hidden space-y-5">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1.5">URL Web App Google Apps Script (Code.gs)</label>
+                        <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-cyan-400">
+                        <div class="flex flex-wrap items-center gap-2 mt-3">
+                            <button onclick="syncFromGAS()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-medium transition">
+                                <i data-lucide="cloud-download" class="w-4 h-4"></i>
+                                Tarik Data (GET)
+                            </button>
+                            <button onclick="pushToGAS()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 text-blue-300 text-xs sm:text-sm font-medium transition">
+                                <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+                                Kirim Data (POST)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-800">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Contoh Kode Google Apps Script (Code.gs)</h4>
+                            <button onclick="copyTextFromId('gas-sample-code', 'Kode Code.gs berhasil disalin!')" class="inline-flex items-center gap-1.5 text-xs text-teal-400 hover:text-teal-300 font-medium">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                Salin Kode
+                            </button>
+                        </div>
+                        <textarea id="gas-sample-code" readonly rows="10" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-slate-300 focus:outline-none leading-relaxed">function doGet() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Agenda2027') || SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  var data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return ContentService.createTextOutput("[]").setMimeType(ContentService.MimeType.JSON);
+  var headers = data[0];
+  var result = data.slice(1).map(function(row) {
+    var obj = {};
+    headers.forEach(function(h, i) { obj[h] = row[i]; });
+    return obj;
+  });
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Agenda2027') || SpreadsheetApp.getActiveSpreadsheet().insertSheet('Agenda2027');
+  var payload = JSON.parse(e.postData.contents);
+  sheet.clear();
+  sheet.appendRow(['id', 'date', 'time', 'title', 'category', 'note', 'status']);
+  payload.forEach(function(item) {
+    sheet.appendRow([item.id, item.date, item.time || '', item.title, item.category, item.note || '', item.status || 'approved']);
+  });
+  return ContentService.createTextOutput(JSON.stringify({status: 'ok', count: payload.length})).setMimeType(ContentService.MimeType.JSON);
+}</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Constants & Configuration ---
+        const YEAR = 2027;
+        const STORAGE_KEY = 'timeline_agenda_2027_holidays_v1';
+        const GAS_URL_KEY = 'timeline_agenda_2027_gas_url';
+        const ADMIN_PIN_KEY = 'timeline_agenda_2027_admin_pin';
+        const DEFAULT_PIN = '2027';
+
+        // Tempelkan URL Web App Google Apps Script Anda di bawah ini sebelum upload ke GitHub Pages
+        const DEFAULT_GAS_URL = '';
+
+        const MONTH_NAMES = [
+            'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+            'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+        ];
+
+        const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+        const CATEGORY_CONFIG = {
+            kerja: {
+                label: 'Kerja / Rapat',
+                dotClass: 'bg-cyan-400',
+                chipClass: 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/30',
+                badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+            },
+            libur: {
+                label: 'Libur / Cuti',
+                dotClass: 'bg-rose-400',
+                chipClass: 'bg-rose-500/20 text-rose-200 border border-rose-500/30',
+                badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+            },
+            deadline: {
+                label: 'Deadline',
+                dotClass: 'bg-amber-400',
+                chipClass: 'bg-amber-500/20 text-amber-200 border border-amber-500/30',
+                badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+            },
+            event: {
+                label: 'Event',
+                dotClass: 'bg-violet-400',
+                chipClass: 'bg-violet-500/20 text-violet-200 border border-violet-500/30',
+                badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+            }
+        };
+
+        // Initial Data: Hari Libur Nasional Indonesia 2027
+        const DEFAULT_EVENTS = [
+            { id: 'nat-2027-01', date: '2027-01-01', time: '', title: 'Tahun Baru 2027 Masehi', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-02', date: '2027-01-06', time: '', title: 'Isra Mikraj Nabi Muhammad SAW', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-03', date: '2027-02-06', time: '', title: 'Tahun Baru Imlek 2578 Kongzili', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-04', date: '2027-03-08', time: '', title: 'Hari Suci Nyepi (Tahun Baru Saka 1949)', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-05', date: '2027-03-10', time: '', title: 'Hari Raya Idul Fitri 1448 H (Hari 1)', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-06', date: '2027-03-11', time: '', title: 'Hari Raya Idul Fitri 1448 H (Hari 2)', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-07', date: '2027-03-26', time: '', title: 'Wafat Yesus Kristus', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-08', date: '2027-03-28', time: '', title: 'Kebangkitan Yesus Kristus (Paskah)', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-09', date: '2027-05-01', time: '', title: 'Hari Buruh Internasional', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-10', date: '2027-05-06', time: '', title: 'Kenaikan Yesus Kristus', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-11', date: '2027-05-17', time: '', title: 'Hari Raya Idul Adha 1448 H', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-12', date: '2027-05-20', time: '', title: 'Hari Raya Waisak 2571 BE', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-13', date: '2027-06-01', time: '', title: 'Hari Lahir Pancasila', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-14', date: '2027-06-06', time: '', title: 'Tahun Baru Islam 1449 H', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-15', date: '2027-08-15', time: '', title: 'Maulid Nabi Muhammad SAW', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-16', date: '2027-08-17', time: '', title: 'Hari Kemerdekaan RI ke-82', category: 'libur', note: 'Hari Libur Nasional' },
+            { id: 'nat-2027-17', date: '2027-12-25', time: '', title: 'Hari Raya Natal', category: 'libur', note: 'Hari Libur Nasional' }
+        ];
+
+        // --- App State ---
+        let currentMonth = 0; // 0 = Januari, 11 = Desember
+        let events = [];
+        let isAdmin = false;
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            updateRoleUI();
+            lucide.createIcons();
+            renderAll();
+            // Auto-sync dari Google Sheets saat halaman dibuka di GitHub Pages
+            const activeGasUrl = getActiveGasUrl();
+            if (activeGasUrl) {
+                syncFromGAS(true);
+            }
+        });
+
+        function getActiveGasUrl() {
+            return (localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL || '').trim();
+        }
+
+        function loadData() {
+            try {
+                const stored = localStorage.getItem(STORAGE_KEY);
+                if (stored) {
+                    const parsed = JSON.parse(stored);
+                    events = Array.isArray(parsed) ? parsed : [...DEFAULT_EVENTS];
+                } else {
+                    events = [...DEFAULT_EVENTS];
+                    saveData();
+                }
+            } catch (e) {
+                events = [...DEFAULT_EVENTS];
+            }
+
+            const savedGasUrl = getActiveGasUrl();
+            if (savedGasUrl) {
+                document.getElementById('gas-url-input').value = savedGasUrl;
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+        }
+
+        function resetSampleData() {
+            if (!isAdmin) return showToast('Hanya Admin yang dapat mengosongkan data.', 'error');
+            events = [];
+            saveData();
+            renderAll();
+            showToast('Seluruh data berhasil dikosongkan.', 'info');
+        }
+
+        // --- Role & Approval Helpers ---
+        function getApprovedEvents() {
+            return events.filter(ev => !ev.status || ev.status === 'approved');
+        }
+
+        function getPendingEvents() {
+            return events.filter(ev => ev.status === 'pending');
+        }
+
+        function updateRoleUI() {
+            const adminLabel = document.getElementById('admin-btn-label');
+            const adminBtn = document.getElementById('btn-admin-toggle');
+            const approvalBtn = document.getElementById('btn-approval-inbox');
+            const scriptBtn = document.getElementById('btn-script-config');
+            const resetBtn = document.getElementById('btn-reset-all');
+            const addLabel = document.getElementById('add-btn-label');
+            const pendingCount = getPendingEvents().length;
+            const pendingBadge = document.getElementById('pending-badge');
+
+            if (isAdmin) {
+                adminLabel.textContent = 'Mode Admin';
+                adminBtn.className = 'inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-medium transition active:scale-95';
+                approvalBtn.classList.remove('hidden');
+                approvalBtn.classList.add('inline-flex');
+                scriptBtn.classList.remove('hidden');
+                scriptBtn.classList.add('inline-flex');
+                resetBtn.classList.remove('hidden');
+                addLabel.innerHTML = `Tambah <span class="hidden sm:inline">Kegiatan</span>`;
+            } else {
+                adminLabel.textContent = 'Mode Staff';
+                adminBtn.className = 'inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-300 text-xs sm:text-sm font-medium transition active:scale-95';
+                approvalBtn.classList.add('hidden');
+                approvalBtn.classList.remove('inline-flex');
+                scriptBtn.classList.add('hidden');
+                scriptBtn.classList.remove('inline-flex');
+                resetBtn.classList.add('hidden');
+                addLabel.innerHTML = `Ajukan <span class="hidden sm:inline">Kegiatan</span>`;
+            }
+
+            if (pendingCount > 0) {
+                pendingBadge.textContent = pendingCount;
+                pendingBadge.classList.remove('hidden');
+            } else {
+                pendingBadge.classList.add('hidden');
+            }
+        }
+
+        function openAdminAuthModal() {
+            const loginView = document.getElementById('admin-login-view');
+            const loggedView = document.getElementById('admin-logged-view');
+            if (isAdmin) {
+                loginView.classList.add('hidden');
+                loggedView.classList.remove('hidden');
+            } else {
+                loginView.classList.remove('hidden');
+                loggedView.classList.add('hidden');
+                document.getElementById('admin-pin-input').value = '';
+            }
+            const modal = document.getElementById('admin-auth-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeAdminAuthModal() {
+            const modal = document.getElementById('admin-auth-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function loginAdmin(e) {
+            e.preventDefault();
+            const inputPin = document.getElementById('admin-pin-input').value;
+            const savedPin = localStorage.getItem(ADMIN_PIN_KEY) || DEFAULT_PIN;
+            if (inputPin === savedPin) {
+                isAdmin = true;
+                closeAdminAuthModal();
+                updateRoleUI();
+                renderAll();
+                showToast('Berhasil masuk sebagai Admin / Manajemen!', 'success');
+            } else {
+                showToast('PIN Admin salah!', 'error');
+            }
+        }
+
+        function logoutAdmin() {
+            isAdmin = false;
+            closeAdminAuthModal();
+            updateRoleUI();
+            renderAll();
+            showToast('Anda keluar dari Mode Admin.', 'info');
+        }
+
+        function changeAdminPin(e) {
+            e.preventDefault();
+            const newPin = document.getElementById('new-pin-input').value.trim();
+            if (newPin.length < 4) return showToast('PIN minimal 4 karakter.', 'error');
+            localStorage.setItem(ADMIN_PIN_KEY, newPin);
+            document.getElementById('new-pin-input').value = '';
+            showToast('PIN Admin berhasil diperbarui!', 'success');
+        }
+
+        function openApprovalModal() {
+            if (!isAdmin) return showToast('Hanya Admin yang dapat membuka persetujuan.', 'error');
+            const body = document.getElementById('approval-list-body');
+            const pending = getPendingEvents().sort((a, b) => a.date.localeCompare(b.date));
+
+            if (pending.length === 0) {
+                body.innerHTML = `
+                    <div class="py-10 text-center">
+                        <div class="w-12 h-12 rounded-xl bg-slate-800/80 text-emerald-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="check-check" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-medium text-slate-200">Tidak ada pengajuan baru</p>
+                        <p class="text-xs text-slate-500 mt-1">Semua agenda sudah diproses.</p>
+                    </div>
+                `;
+            } else {
+                body.innerHTML = pending.map(ev => {
+                    const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+                    return `
+                        <div class="p-4 rounded-xl bg-slate-850 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="space-y-1 min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">Menunggu</span>
+                                    <span class="text-xs font-mono text-slate-400">${ev.date}${ev.time ? ' • ' + ev.time : ''}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-medium border ${cfg.badgeClass}">${cfg.label}</span>
+                                </div>
+                                <h4 class="text-sm font-semibold text-white break-words">${escapeHtml(ev.title)}</h4>
+                                ${ev.note ? `<p class="text-xs text-slate-400">${escapeHtml(ev.note)}</p>` : ''}
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button onclick="approveEvent('${ev.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">
+                                    <i data-lucide="check" class="w-3.5 h-3.5"></i> Setujui
+                                </button>
+                                <button onclick="rejectEvent('${ev.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-semibold transition">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i> Tolak
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const modal = document.getElementById('approval-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeApprovalModal() {
+            const modal = document.getElementById('approval-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function approveEvent(id) {
+            if (!isAdmin) return;
+            const idx = events.findIndex(e => e.id === id);
+            if (idx !== -1) {
+                events[idx].status = 'approved';
+                saveData();
+                renderAll();
+                openApprovalModal();
+                showToast('Agenda disetujui dan kini tampil di kalender!', 'success');
+            }
+        }
+
+        function rejectEvent(id) {
+            if (!isAdmin) return;
+            const idx = events.findIndex(e => e.id === id);
+            if (idx !== -1) {
+                events[idx].status = 'rejected';
+                saveData();
+                renderAll();
+                openApprovalModal();
+                showToast('Agenda ditolak (tidak ditampilkan di kalender).', 'info');
+            }
+        }
+
+        // --- Rendering Functions ---
+        function renderAll() {
+            updateRoleUI();
+            renderMonthsList();
+            renderCalendar();
+            renderSummary();
+            lucide.createIcons();
+        }
+
+        function selectMonth(monthIndex) {
+            currentMonth = monthIndex;
+            renderAll();
+        }
+
+        function navigateMonth(delta) {
+            let next = currentMonth + delta;
+            if (next < 0) next = 11;
+            if (next > 11) next = 0;
+            selectMonth(next);
+        }
+
+        function renderMonthsList() {
+            const container = document.getElementById('months-list');
+            container.innerHTML = '';
+
+            const approved = getApprovedEvents();
+            document.getElementById('total-year-badge').textContent = `${approved.length} Total`;
+
+            MONTH_NAMES.forEach((name, idx) => {
+                const monthPrefix = `${YEAR}-${String(idx + 1).padStart(2, '0')}`;
+                const count = approved.filter(ev => ev.date && ev.date.startsWith(monthPrefix)).length;
+                const isActive = idx === currentMonth;
+
+                const btn = document.createElement('button');
+                btn.onclick = () => selectMonth(idx);
+                btn.className = `w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all duration-150 ${
+                    isActive
+                        ? 'month-active text-white font-semibold'
+                        : 'border-transparent hover:bg-slate-800/80 text-slate-400 hover:text-slate-100'
+                }`;
+
+                btn.innerHTML = `
+                    <span class="text-xs sm:text-sm truncate">${name}</span>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                        isActive
+                            ? 'bg-teal-400/20 text-teal-300 border border-teal-400/30'
+                            : count > 0 ? 'bg-slate-800 text-slate-300' : 'bg-slate-800/40 text-slate-600'
+                    }">${count}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function renderCalendar() {
+            const titleEl = document.getElementById('calendar-month-title');
+            titleEl.textContent = `${MONTH_NAMES[currentMonth]} ${YEAR}`;
+
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = '';
+
+            // Calculate first day of the month (Monday = 0, Sunday = 6)
+            const firstDayObj = new Date(YEAR, currentMonth, 1);
+            const startOffset = (firstDayObj.getDay() + 6) % 7;
+            const daysInMonth = new Date(YEAR, currentMonth + 1, 0).getDate();
+
+            // Empty cells before day 1 (compact height)
+            for (let i = 0; i < startOffset; i++) {
+                const emptyCell = document.createElement('div');
+                emptyCell.className = 'min-h-[52px] sm:min-h-[64px] rounded-lg bg-slate-950/40 border border-slate-800/40';
+                grid.appendChild(emptyCell);
+            }
+
+            // Day cells (compact & view-only click)
+            const approved = getApprovedEvents();
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${YEAR}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const dayObj = new Date(YEAR, currentMonth, day);
+                const isSunday = dayObj.getDay() === 0;
+                const dayEvents = approved
+                    .filter(ev => ev.date === dateStr)
+                    .sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+                const hasHoliday = dayEvents.some(ev => ev.category === 'libur');
+
+                const cell = document.createElement('div');
+                cell.onclick = () => openDetailModal(dateStr);
+                cell.className = `group relative min-h-[52px] sm:min-h-[64px] rounded-lg p-1.5 border transition cursor-pointer flex flex-col ${
+                    hasHoliday
+                        ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-400/60'
+                        : 'bg-slate-850/70 border-slate-800/90 hover:border-teal-400/60 hover:bg-slate-800/70'
+                }`;
+
+                // Date Header inside cell
+                let html = `
+                    <div class="flex items-center justify-between mb-0.5">
+                        <span class="text-xs font-bold leading-none ${
+                            isSunday || hasHoliday ? 'text-rose-400' : 'text-slate-200 group-hover:text-teal-300'
+                        }">${day}</span>
+                        ${dayEvents.length > 0 ? `<span class="text-[9px] font-semibold text-slate-400 hidden sm:inline">${dayEvents.length}</span>` : ''}
+                    </div>
+                `;
+
+                // Event chips (desktop) & dots (mobile)
+                if (dayEvents.length > 0) {
+                    html += `<div class="space-y-0.5 flex-1 hidden sm:block overflow-hidden">`;
+                    dayEvents.slice(0, 2).forEach(ev => {
+                        const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+                        html += `
+                            <div class="px-1 py-0.5 rounded text-[9px] leading-tight font-medium truncate ${cfg.chipClass}" title="${escapeHtml(ev.title)}">
+                                ${escapeHtml(ev.title)}
+                            </div>
+                        `;
+                    });
+                    if (dayEvents.length > 2) {
+                        html += `<div class="text-[9px] font-medium text-slate-400 pl-0.5 leading-none">+${dayEvents.length - 2} lagi</div>`;
+                    }
+                    html += `</div>`;
+
+                    // Dots for mobile
+                    html += `<div class="flex sm:hidden flex-wrap gap-1 mt-auto">`;
+                    dayEvents.slice(0, 4).forEach(ev => {
+                        const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+                        html += `<span class="w-1.5 h-1.5 rounded-full ${cfg.dotClass}"></span>`;
+                    });
+                    html += `</div>`;
+                }
+
+                cell.innerHTML = html;
+                grid.appendChild(cell);
+            }
+        }
+
+        function renderSummary() {
+            const monthName = MONTH_NAMES[currentMonth];
+            const monthPrefix = `${YEAR}-${String(currentMonth + 1).padStart(2, '0')}`;
+            const filterCat = document.getElementById('filter-category').value;
+
+            document.getElementById('summary-title').innerHTML = `
+                <span class="w-1.5 h-6 rounded-full bg-teal-400 inline-block"></span>
+                Rangkuman Kegiatan – ${monthName} ${YEAR}
+            `;
+
+            const monthEvents = getApprovedEvents()
+                .filter(ev => ev.date && ev.date.startsWith(monthPrefix))
+                .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+            // Update stats for the whole month
+            document.getElementById('stat-total').textContent = monthEvents.length;
+            document.getElementById('stat-libur').textContent = monthEvents.filter(e => e.category === 'libur').length;
+            document.getElementById('stat-kerja').textContent = monthEvents.filter(e => e.category === 'kerja').length;
+            document.getElementById('stat-deadline').textContent = monthEvents.filter(e => e.category === 'deadline').length;
+
+            // Filtered list for table
+            const filtered = filterCat === 'all' ? monthEvents : monthEvents.filter(e => e.category === filterCat);
+            const tbody = document.getElementById('summary-table-body');
+            const emptyState = document.getElementById('summary-empty');
+
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            filtered.forEach(ev => {
+                const [y, m, d] = ev.date.split('-').map(Number);
+                const dayName = DAY_NAMES[new Date(y, m - 1, d).getDay()];
+                const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-800/40 transition group';
+                tr.innerHTML = `
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <div class="font-semibold text-white print-text-dark">${d} ${monthName}</div>
+                        <div class="text-xs text-slate-400">${dayName}</div>
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap text-xs font-mono text-slate-300">
+                        ${ev.time ? ev.time : '<span class="text-slate-500">Seharian</span>'}
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.badgeClass}">
+                            <span class="w-1.5 h-1.5 rounded-full ${cfg.dotClass}"></span>
+                            ${cfg.label}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <div class="font-medium text-slate-100 print-text-dark">${escapeHtml(ev.title)}</div>
+                        ${ev.note ? `<div class="text-xs text-slate-400 mt-0.5 line-clamp-2">${escapeHtml(ev.note)}</div>` : ''}
+                    </td>
+                    <td class="py-3.5 px-4 text-right whitespace-nowrap no-print">
+                        ${isAdmin ? `
+                        <div class="inline-flex items-center gap-1">
+                            <button onclick="openEventModal('${ev.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition" title="Edit">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteEvent('${ev.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition" title="Hapus">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>` : `<span class="text-[11px] text-slate-600">Terkunci</span>`}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- Modal: Add / Edit Event ---
+        function openEventModal(id = null, prefillDate = null) {
+            if (id && !isAdmin) return showToast('Hanya Admin yang dapat mengedit kegiatan.', 'error');
+            const modal = document.getElementById('event-modal');
+            const titleEl = document.getElementById('event-modal-title');
+            const deleteBtn = document.getElementById('btn-delete-ev');
+
+            if (id) {
+                const ev = events.find(e => e.id === id);
+                if (!ev) return;
+                titleEl.innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-cyan-400"></i> Edit Kegiatan`;
+                document.getElementById('ev-id').value = ev.id;
+                document.getElementById('ev-date').value = ev.date;
+                document.getElementById('ev-time').value = ev.time || '';
+                document.getElementById('ev-title').value = ev.title;
+                document.getElementById('ev-note').value = ev.note || '';
+                const radio = document.querySelector(`input[name="ev-category"][value="${ev.category}"]`);
+                if (radio) radio.checked = true;
+                deleteBtn.classList.remove('hidden');
+                deleteBtn.classList.add('inline-flex');
+            } else {
+                titleEl.innerHTML = `<i data-lucide="calendar-plus" class="w-5 h-5 text-teal-400"></i> Tambah Kegiatan`;
+                document.getElementById('ev-id').value = '';
+                document.getElementById('ev-date').value = prefillDate || `${YEAR}-${String(currentMonth + 1).padStart(2, '0')}-01`;
+                document.getElementById('ev-time').value = '';
+                document.getElementById('ev-title').value = '';
+                document.getElementById('ev-note').value = '';
+                const defaultRadio = document.querySelector(`input[name="ev-category"][value="kerja"]`);
+                if (defaultRadio) defaultRadio.checked = true;
+                deleteBtn.classList.add('hidden');
+                deleteBtn.classList.remove('inline-flex');
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeEventModal() {
+            const modal = document.getElementById('event-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveEvent(e) {
+            e.preventDefault();
+            const id = document.getElementById('ev-id').value;
+            const date = document.getElementById('ev-date').value;
+            const time = document.getElementById('ev-time').value;
+            const title = document.getElementById('ev-title').value.trim();
+            const category = document.querySelector('input[name="ev-category"]:checked').value;
+            const note = document.getElementById('ev-note').value.trim();
+
+            if (!date || !title) return;
+
+            if (id) {
+                if (!isAdmin) return showToast('Hanya Admin yang dapat mengedit.', 'error');
+                const idx = events.findIndex(ev => ev.id === id);
+                if (idx !== -1) {
+                    const existingStatus = events[idx].status || 'approved';
+                    events[idx] = { id, date, time, title, category, note, status: existingStatus };
+                    showToast('Jadwal berhasil diperbarui!', 'success');
+                }
+            } else {
+                const newId = 'ev-' + Date.now();
+                const status = isAdmin ? 'approved' : 'pending';
+                events.push({ id: newId, date, time, title, category, note, status });
+                if (isAdmin) {
+                    showToast('Kegiatan baru berhasil ditambahkan & langsung tampil!', 'success');
+                } else {
+                    showToast('Pengajuan terkirim! Menunggu persetujuan Manajemen untuk tampil.', 'info');
+                }
+            }
+
+            // Switch view to the month of the saved event
+            const savedMonth = parseInt(date.split('-')[1], 10) - 1;
+            if (!isNaN(savedMonth) && savedMonth >= 0 && savedMonth <= 11) {
+                currentMonth = savedMonth;
+            }
+
+            saveData();
+            closeEventModal();
+            renderAll();
+        }
+
+        function deleteEvent(id) {
+            if (!isAdmin) return showToast('Hanya Admin yang dapat menghapus kegiatan.', 'error');
+            events = events.filter(ev => ev.id !== id);
+            saveData();
+            renderAll();
+            showToast('Kegiatan telah dihapus.', 'info');
+        }
+
+        function deleteCurrentEvent() {
+            const id = document.getElementById('ev-id').value;
+            if (id) {
+                deleteEvent(id);
+                closeEventModal();
+            }
+        }
+
+        // --- Modal: Rincian Tanggal (View-Only) ---
+        function openDetailModal(dateStr) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dateObj = new Date(y, m - 1, d);
+            const dayName = DAY_NAMES[dateObj.getDay()];
+
+            document.getElementById('detail-modal-date').innerHTML = `
+                <i data-lucide="calendar" class="w-4 h-4 text-teal-400"></i>
+                ${d} ${MONTH_NAMES[m - 1]} ${y}
+            `;
+            document.getElementById('detail-modal-day').textContent = dayName;
+
+            const dayEvents = getApprovedEvents()
+                .filter(ev => ev.date === dateStr)
+                .sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+            const body = document.getElementById('detail-modal-body');
+            const countEl = document.getElementById('detail-modal-count');
+            countEl.textContent = `${dayEvents.length} kegiatan`;
+
+            if (dayEvents.length === 0) {
+                body.innerHTML = `
+                    <div class="py-8 text-center">
+                        <div class="w-12 h-12 rounded-xl bg-slate-800/80 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="calendar-off" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-medium text-slate-300">Tidak ada kegiatan</p>
+                        <p class="text-xs text-slate-500 mt-1">Gunakan tombol <strong class="text-teal-400">+ Tambah Kegiatan</strong> di atas jika ingin menambahkan jadwal.</p>
+                    </div>
+                `;
+            } else {
+                body.innerHTML = dayEvents.map(ev => {
+                    const cfg = CATEGORY_CONFIG[ev.category] || CATEGORY_CONFIG.event;
+                    return `
+                        <div class="p-3.5 rounded-xl bg-slate-850 border border-slate-800 space-y-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium border ${cfg.badgeClass} mb-1.5">
+                                        <span class="w-1.5 h-1.5 rounded-full ${cfg.dotClass}"></span>
+                                        ${cfg.label}
+                                    </span>
+                                    <h4 class="text-sm font-semibold text-white break-words">${escapeHtml(ev.title)}</h4>
+                                </div>
+                                ${isAdmin ? `
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <button onclick="closeDetailModal(); openEventModal('${ev.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition" title="Edit">
+                                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                    <button onclick="deleteEventFromDetail('${ev.id}', '${dateStr}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition" title="Hapus">
+                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>` : ''}
+                            </div>
+                            </div>
+                            ${ev.time ? `<p class="text-xs font-mono text-slate-400 flex items-center gap-1.5"><i data-lucide="clock" class="w-3 h-3"></i> ${ev.time}</p>` : ''}
+                            ${ev.note ? `<p class="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">${escapeHtml(ev.note)}</p>` : ''}
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const modal = document.getElementById('detail-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeDetailModal() {
+            const modal = document.getElementById('detail-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function deleteEventFromDetail(id, dateStr) {
+            if (!isAdmin) return showToast('Hanya Admin yang dapat menghapus kegiatan.', 'error');
+            events = events.filter(ev => ev.id !== id);
+            saveData();
+            renderAll();
+            openDetailModal(dateStr);
+            showToast('Kegiatan telah dihapus.', 'info');
+        }
+
+        // --- Modal: Script / Data Sync ---
+        function openScriptModal() {
+            if (!isAdmin) return showToast('Hanya Admin yang dapat mengakses konfigurasi skrip.', 'error');
+            document.getElementById('json-script-input').value = JSON.stringify(events, null, 2);
+            const modal = document.getElementById('script-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeScriptModal() {
+            const modal = document.getElementById('script-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function switchScriptTab(tab) {
+            const jsonTab = document.getElementById('tab-json');
+            const gasTab = document.getElementById('tab-gas');
+            const jsonBtn = document.getElementById('tab-json-btn');
+            const gasBtn = document.getElementById('tab-gas-btn');
+
+            if (tab === 'json') {
+                jsonTab.classList.remove('hidden');
+                gasTab.classList.add('hidden');
+                jsonBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition';
+                gasBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
+            } else {
+                jsonTab.classList.add('hidden');
+                gasTab.classList.remove('hidden');
+                jsonBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
+                gasBtn.className = 'px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-teal-400 text-teal-400 transition';
+            }
+        }
+
+        function applyJsonScript() {
+            const raw = document.getElementById('json-script-input').value.trim();
+            try {
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed)) throw new Error('Data harus berupa array JSON.');
+                events = parsed;
+                saveData();
+                renderAll();
+                closeScriptModal();
+                showToast(`Berhasil menerapkan ${events.length} data ke kalender!`, 'success');
+            } catch (err) {
+                showToast('JSON tidak valid: ' + err.message, 'error');
+            }
+        }
+
+        async function syncFromGAS(isSilent = false) {
+            const url = (document.getElementById('gas-url-input').value || getActiveGasUrl()).trim();
+            if (!url) {
+                if (!isSilent) showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'error');
+                return;
+            }
+            localStorage.setItem(GAS_URL_KEY, url);
+
+            try {
+                if (!isSilent) showToast('Menarik data dari Google Sheets...', 'info');
+                const res = await fetch(url);
+                const data = await res.json();
+                if (Array.isArray(data)) {
+                    events = data;
+                    saveData();
+                    renderAll();
+                    if (!isSilent) {
+                        closeScriptModal();
+                        showToast(`Berhasil menarik ${events.length} data dari Google Apps Script!`, 'success');
+                    }
+                } else {
+                    throw new Error('Format data tidak valid.');
+                }
+            } catch (err) {
+                if (!isSilent) {
+                    showToast('Gagal terhubung ke GAS. Pastikan Web App di-deploy untuk "Anyone".', 'error');
+                }
+            }
+        }
+
+        async function pushToGAS() {
+            const url = (document.getElementById('gas-url-input').value || getActiveGasUrl()).trim();
+            if (!url) return showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'error');
+            localStorage.setItem(GAS_URL_KEY, url);
+
+            try {
+                showToast('Mengirim data ke Google Sheets...', 'info');
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(events)
+                });
+                showToast('Data berhasil dikirim ke Google Apps Script!', 'success');
+            } catch (err) {
+                showToast('Gagal mengirim data: ' + err.message, 'error');
+            }
+        }
+
+        // --- Utilities ---
+        function copyTextFromId(id, message) {
+            const el = document.getElementById(id);
+            el.select();
+            document.execCommand('copy');
+            showToast(message, 'success');
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-slate-900 border-teal-500/60 text-teal-300',
+                error: 'bg-slate-900 border-rose-500/60 text-rose-300',
+                info: 'bg-slate-900 border-cyan-500/60 text-cyan-300'
+            };
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium transition-all duration-300 ${styles[type] || styles.info}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
